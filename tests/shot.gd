@@ -1,0 +1,191 @@
+extends SceneTree
+## Dev-only screenshot harness (needs a display, not --headless).
+## Usage: Godot --path . --script res://tests/shot.gd -- /tmp/out_dir
+## Writes PNGs of every screen state into the given directory.
+
+const StoreScript := preload("res://scripts/store.gd")
+
+var scene
+var out_dir := "/tmp/opencode/shots"
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		out_dir = args[0]
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	_run.call_deferred()
+
+
+func _frames(n: int = 3) -> void:
+	for i in range(n):
+		await process_frame
+
+
+func _grab(name: String) -> void:
+	await _frames(3)
+	await RenderingServer.frame_post_draw
+	var img := root.get_texture().get_image()
+	img.save_png(out_dir.path_join(name + ".png"))
+	print("SHOT ", name)
+
+
+func _run() -> void:
+	scene = load("res://scenes/main.tscn").instantiate()
+	root.add_child(scene)
+	await _frames(4)
+	var sp := "user://shot_settings.cfg"
+	var pp := "user://shot_progress.cfg"
+	scene.store = StoreScript.new(sp, pp)
+	scene.store.load_all()
+	scene.store.reset_progress()
+	scene.store.dark_mode = false
+	scene.store.reduce_motion = false
+	scene.store.tutorial_done = false
+	scene.store.tutorial_step = 0
+	scene.view.store = scene.store
+	scene._apply_settings()
+	scene.open_menu()
+	await _grab("01_menu_light")
+
+	scene.store.dark_mode = true
+	scene._apply_settings()
+	scene.open_menu()
+	await _grab("02_menu_dark")
+
+	scene.store.dark_mode = false
+	scene._apply_settings()
+	scene.store.unlocked_chapter = 3
+	scene.store.stars[0] = 3
+	scene.store.stars[1] = 2
+	scene.store.best_earned[0] = 150
+	scene.store.best_earned[1] = 330
+	scene.open_chapters()
+	await _grab("03_chapters_light")
+
+	scene.store.dark_mode = true
+	scene._apply_settings()
+	scene.open_chapters()
+	await _grab("04_chapters_dark")
+
+	scene.open_settings("menu")
+	await _grab("05_settings_dark")
+
+	scene.store.dark_mode = false
+	scene._apply_settings()
+	scene.open_settings("menu")
+	await _grab("06_settings_light")
+
+	scene.store.dark_mode = true
+	scene._apply_settings()
+	scene.open_help("menu")
+	await _grab("07_help_dark")
+
+	scene.store.dark_mode = false
+	scene._apply_settings()
+	scene.open_help("menu")
+	await _grab("08_help_light")
+
+	# tutorial step 0 (light)
+	scene.store.tutorial_done = false
+	scene.store.tutorial_step = 0
+	scene.start_chapter(0)
+	scene.game.tickets.clear()
+	await _grab("09_tutorial_light")
+
+	# tutorial step 2 (dark)
+	scene.store.dark_mode = true
+	scene._apply_settings()
+	scene.start_chapter(0)
+	scene.game.tickets.clear()
+	scene.tutorial_step = 2
+	scene._sync_tutorial()
+	await _grab("10_tutorial_dark_hot")
+
+	# running game, dark, chapter 3, with demo autopilot for a few seconds
+	scene.store.tutorial_done = true
+	scene.start_chapter(2)
+	scene.demo = true
+	scene.demo_timer = 0.0
+	scene._set_speed(1)
+	await create_timer(9.0).timeout
+	scene.demo = false
+	await _grab("11_game_dark_running")
+
+	# pause overlay (dark)
+	scene._open_pause()
+	await _grab("12_pause_dark")
+
+	# running game, light
+	scene.store.dark_mode = false
+	scene._apply_settings()
+	scene._resume()
+	scene._set_speed(0)
+	scene.demo = true
+	scene.demo_timer = 0.0
+	await create_timer(7.0).timeout
+	scene.demo = false
+	await _grab("13_game_light_running")
+
+	# win result (chapter 3)
+	scene.store.dark_mode = true
+	scene._apply_settings()
+	scene.start_chapter(2)
+	scene.game.tickets.clear()
+	scene.game.ticket_timer = 1e9
+	scene.game.served = 14
+	scene.game.wasted = 2
+	scene.game.rep = 5
+	scene.game.day = 4
+	scene.game.total_earned = scene.game.target
+	scene.game.step(0.01)
+	scene._handle_events()
+	await _grab("14_result_win_dark")
+
+	scene.store.dark_mode = false
+	scene._apply_settings()
+	scene.start_chapter(2)
+	scene.game.tickets.clear()
+	scene.game.ticket_timer = 1e9
+	scene.game.served = 14
+	scene.game.wasted = 2
+	scene.game.rep = 5
+	scene.game.day = 4
+	scene.game.total_earned = scene.game.target
+	scene.game.step(0.01)
+	scene._handle_events()
+	await _grab("15_result_win_light")
+
+	# lose by reputation
+	scene.start_chapter(1)
+	scene.game.tickets.clear()
+	scene.game.ticket_timer = 1e9
+	scene.game.served = 6
+	scene.game.wasted = 3
+	scene.game.rep = 1
+	scene.game.day = 3
+	scene.game.total_earned = 84
+	scene.game.tickets.append({"id": 77, "recipe": "loaf", "payout": 6, "patience": 0.05, "patience_max": 5.0})
+	scene.game.step(0.1)
+	scene._handle_events()
+	await _grab("16_result_lose_light")
+
+	# lose by time limit (dark)
+	scene.store.dark_mode = true
+	scene._apply_settings()
+	scene.start_chapter(1)
+	scene.game.tickets.clear()
+	scene.game.ticket_timer = 1e9
+	scene.game.served = 9
+	scene.game.wasted = 1
+	scene.game.day = scene.game.day_limit
+	scene.game.day_time = scene.game.DAY_LENGTH - 0.01
+	scene.game.total_earned = 180
+	scene.game.step(0.02)
+	scene._handle_events()
+	await _grab("17_result_time_dark")
+
+	for p in [sp, pp]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	quit(0)

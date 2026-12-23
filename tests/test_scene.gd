@@ -1,0 +1,427 @@
+extends SceneTree
+## Headless smoke test for the real scene: menus, settings, tutorial, campaign, results.
+## Run with a throwaway XDG_DATA_HOME so real settings/progress aren't touched:
+##   XDG_DATA_HOME=/tmp/rd-test ./Godot --headless --path . --script res://tests/test_scene.gd
+
+var failures := 0
+
+
+func check(cond: bool, msg: String) -> void:
+	if cond:
+		print("  PASS  ", msg)
+	else:
+		failures += 1
+		print("  FAIL  ", msg)
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	# Hermetic save dir: never touch the player's real settings/progress.
+	var data_dir := OS.get_temp_dir().path_join("rising-demand-test-scene")
+	for f in ["settings.cfg", "progress.cfg", "run.cfg"]:
+		var p := data_dir.path_join(f)
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+	OS.set_environment("RD_DATA_DIR", data_dir)
+	var scene = load("res://scenes/main.tscn").instantiate()
+	root.add_child(scene)
+	await process_frame
+	await process_frame
+	var g = scene.game
+	var store = scene.store
+
+	# ---- menu & navigation
+	check(scene.screen == "menu", "starts on the main menu")
+	check(String(scene.view._menu_primary().get("sub", "")).contains("guided tutorial"), "fresh shop menu advertises the guided tutorial")
+	check(store != null and scene.view.store == store, "store is wired into the view")
+	scene._do_action("chapters", null)
+	check(scene.screen == "chapters", "chapters screen opens")
+	scene._do_action("back", null)
+	check(scene.screen == "menu", "back returns to the menu")
+	scene._do_action("settings", null)
+	check(scene.screen == "settings", "settings screen opens")
+	var dark_before: bool = store.dark_mode
+	scene._do_action("toggle", "dark_mode")
+	check(scene.view.dark == (not dark_before) and store.dark_mode == (not dark_before), "dark mode toggles and applies to the view")
+	scene._do_action("toggle", "dark_mode")
+	scene._do_action("toggle", "reduce_motion")
+	check(scene.view.reduce_motion == store.reduce_motion, "reduce motion toggles and applies")
+	scene._do_action("toggle", "reduce_motion")
+	var vol_before: float = store.sfx_volume
+	scene._do_action("vol_down", null)
+	check(store.sfx_volume < vol_before, "volume minus lowers the sound level")
+	scene._do_action("vol_up", null)
+	scene._do_action("back", null)
+	check(scene.screen == "menu", "settings back returns to the menu")
+	scene._do_action("help", null)
+	check(scene.screen == "help", "help screen opens")
+	scene._do_action("back", null)
+	check(scene.screen == "menu", "help back returns to the menu")
+
+	# ---- start chapter 1 with fresh tutorial
+	scene._do_action("continue", null)
+	check(scene.screen == "game" and g.mode == "campaign" and g.chapter_index == 0, "Continue starts chapter 1")
+	check(g.target == 120 and g.day_limit == 5, "chapter 1 has the 120-coin / 5-day goal")
+	check(scene.tutorial_active and scene.tutorial_step == 0 and g.calm, "first run shows tutorial step 0 and calms the world")
+	check(String(scene.view.tutorial.get("text", "")) == "Click Cookie to start mixing", "tutorial step 0 text is the action to do")
+	check(int(scene.view.tutorial.get("step", -1)) == 0 and int(scene.view.tutorial.get("total", 0)) == 5, "tutorial card tracks step 1 of 5")
+	check(scene.view.banner.is_empty(), "tutorial card is not covered by a welcome banner")
+
+	scene._do_action("recipe", 1)
+	check(g.mix_active == "cookie", "clicking Cookie starts mixing it")
+	check(scene.tutorial_step == 1, "tutorial advances after the first queue")
+
+	# step 1: bake & sell
+	g.shelf[0] = {"recipe": "cookie", "fresh": 20.0}
+	g.tickets.append({"id": 900, "recipe": "cookie", "payout": 4, "patience": 5.0, "patience_max": 5.0})
+	g.step(0.01)
+	scene._handle_events()
+	check(g.served == 1 and scene.tutorial_step == 2, "a regular sale advances the tutorial to the HOT step")
+
+	# step 2: hot sale
+	var hot: String = g.craving
+	var hot_base: int = int(g.RECIPES[g.recipe_index(hot)].price)
+	var hot_pay := int(round(float(hot_base) * 1.6))
+	g.shelf[1] = {"recipe": hot, "fresh": 20.0}
+	g.tickets.append({"id": 901, "recipe": hot, "payout": hot_pay, "patience": 5.0, "patience_max": 5.0})
+	g.step(0.01)
+	scene._handle_events()
+	check(g.served == 2 and scene.tutorial_step == 3, "a HOT-priced sale advances the tutorial to serve 5")
+	check(int(scene.view.tutorial.get("step", -1)) == 3 and String(scene.view.tutorial.get("text", "")) == "Serve 5 orders", "tutorial card explains the current step")
+
+	# step 3: serve 5
+	g.served = 4
+	g.shelf[2] = {"recipe": "loaf", "fresh": 20.0}
+	g.tickets.append({"id": 902, "recipe": "loaf", "payout": 6, "patience": 5.0, "patience_max": 5.0})
+	g.step(0.01)
+	scene._handle_events()
+	check(scene.tutorial_step == 4 and bool(scene.view.tutorial.get("done", false)), "5th served order shows the ready card")
+	check(String(scene.view.tutorial.get("sub", "")).contains("NEXT STEP"), "ready card points at the next-step coach")
+	scene._do_action("tutorial_done", null)
+	check(not scene.tutorial_active and store.tutorial_done and not g.calm, "Bake on finishes the tutorial")
+	check(scene.view.toast_msg.contains("NEXT STEP"), "finishing the tutorial explains the coach card")
+	# the persistent coach card appears once the tutorial is over and acts on click
+	g.mix_active = ""
+	g.mix_queue.clear()
+	g.tray.clear()
+	g.tickets.clear()
+	g.ticket_timer = 1e9
+	g.coins = 0
+	await process_frame
+	await process_frame
+	var coach = scene.view.region_by_id("coach")
+	check(coach != null and String(coach.action) == "recipe", "NEXT STEP coach exposes a click action for its suggested bake")
+	if coach != null:
+		scene._do_action(String(coach.action), coach.arg)
+		check(g.mix_active != "" or not g.mix_queue.is_empty(), "clicking the coach card queues the suggested recipe")
+		g.mix_active = ""
+		g.mix_queue.clear()
+
+	# ---- pause, speed, undo
+	scene._on_key(KEY_ESCAPE)
+	check(scene.screen == "pause", "Esc pauses the game")
+	scene._on_key(KEY_SPACE)
+	check(scene.screen == "game", "Space resumes from pause")
+	scene._on_key(KEY_SPACE)
+	check(scene.screen == "pause", "Space pauses the game")
+	scene._do_action("open_settings", null)
+	check(scene.screen == "settings", "settings opens from pause")
+	scene._do_action("back", null)
+	check(scene.screen == "pause", "settings back returns to pause")
+	scene._do_action("resume", null)
+	check(scene.screen == "game", "Resume returns to the game")
+	scene._do_action("speed", 2)
+	check(scene.speed_idx == 2 and scene.view.speed_idx == 2, "speed chip sets 3×")
+
+	# Q undo last queued recipe
+	g.mix_active = ""
+	g.mix_queue.clear()
+	g.mix_queue.append("loaf")
+	scene._on_key(KEY_Q)
+	check(g.mix_queue.is_empty(), "Q removes the last queued recipe")
+
+	# ---- shop actions
+	g.coins = 100
+	scene._do_action("upgrade", "oven")
+	check(g.oven_slots.size() == 3 and g.coins == 65, "oven upgrade adds a slot for 35 coins")
+	scene._do_action("recipe", 2)
+	check(g.unlocked.has("croissant") and g.coins == 35, "clicking a locked card unlocks it for 30")
+	scene._do_action("recipe", 4)
+	check(not g.unlocked.has("cinnamon") and scene.view.toast_msg.begins_with("Need 90"), "unaffordable unlock shows a coin toast")
+	scene._do_action("upgrade", "oven")
+	check(g.coins == 35 and g.oven_slots.size() == 3, "unaffordable upgrade does not charge")
+	scene._do_action("upgrade", "shelf")
+	check(g.coins == 10 and g.shelf.size() == 6, "affordable shelf upgrade adds 2 slots")
+
+	# ---- completing the chapter
+	g.rep = 5
+	g.total_earned = g.target
+	g.step(0.01)
+	scene._handle_events()
+	check(scene.screen == "result" and String(scene.result_info.get("kind", "")) == "win", "reaching the goal completes the chapter")
+	check(int(scene.result_info.get("stars", 0)) == 3, "finishing with 5 reputation earns 3 stars")
+	check(store.stars[0] == 3 and store.unlocked_chapter == 2, "chapter result is saved and chapter 2 unlocks")
+	check(store.shop.oven_level == 1 and store.shop.shelf_level == 1 and store.shop.unlocked.has("croissant"), "the shop built in chapter 1 is saved for carrying over")
+	var exp2: int = g.preview_target_for(1, g.export_shop())
+	check(exp2 > 300 and exp2 % g.TARGET_ROUND == 0, "chapter 2 previews a scaled goal for that shop")
+	check(scene.view.run_summary.is_empty(), "finishing the chapter clears the autosave")
+	scene._do_action("next_chapter", null)
+	check(scene.screen == "game" and g.chapter_index == 1 and g.target == exp2, "Next chapter starts chapter 2 at the carried-shop goal")
+	check(g.oven_slots.size() == 3 and g.shelf.size() == 6 and g.unlocked.has("croissant"), "chapter 2 keeps the carried ovens, shelf and recipes")
+	check(not scene.tutorial_active, "tutorial does not repeat in later chapters")
+
+	# ---- losing by reputation
+	g.rep = 1
+	g.tickets.append({"id": 950, "recipe": "loaf", "payout": 6, "patience": 0.05, "patience_max": 5.0})
+	g.step(0.1)
+	scene._handle_events()
+	check(scene.screen == "result" and String(scene.result_info.get("kind", "")) == "lose" and String(scene.result_info.get("reason", "")) == "rep", "losing all reputation ends the run")
+	scene._do_action("replay", null)
+	check(scene.screen == "game" and g.chapter_index == 1 and g.rep == 5 and g.total_earned == 0, "Try again replays the chapter fresh")
+	check(g.oven_slots.size() == 3 and g.target == exp2, "Try again keeps the carried shop and its goal")
+
+	# ---- losing by day limit
+	g.day = g.day_limit
+	g.day_time = g.DAY_LENGTH - 0.01
+	g.total_earned = 100
+	g.step(0.02)
+	scene._handle_events()
+	check(scene.screen == "result" and String(scene.result_info.get("reason", "")) == "time", "running out of days ends the run with TIME'S UP")
+	scene._do_action("menu", null)
+	check(scene.screen == "menu", "Main menu returns to the menu")
+
+	# ---- chapters screen reflects progress and endless locks
+	scene._do_action("chapters", null)
+	check(scene.screen == "chapters", "chapters screen reopens")
+	scene._do_action("endless", null)
+	check(scene.screen == "chapters" and g.chapter_index == 1, "endless is locked until chapter 5 is done")
+	scene._do_action("start_chapter", 0)
+	check(scene.screen == "game" and g.chapter_index == 0, "chapter 1 can be replayed from the chapter list")
+
+	# ---- reset progress (two-step)
+	scene._do_action("pause", null)
+	scene._do_action("to_menu", null)
+	scene._do_action("settings", null)
+	scene._do_action("reset_progress", null)
+	check(store.unlocked_chapter == 2 and scene.view.settings_armed_reset, "first reset click only arms the button")
+	scene._do_action("reset_progress", null)
+	check(store.unlocked_chapter == 1 and store.stars == [0, 0, 0, 0, 0] and not store.has_progress() and not scene.view.settings_armed_reset, "second reset click clears progress")
+	check(store.tutorial_done, "reset keeps the tutorial marked as seen")
+	check(store.shop.oven_level == 0 and store.shop.unlocked.size() == 2 and scene.view.run_summary.is_empty(), "reset clears the carried shop and the saved run")
+	scene._do_action("back", null)
+	check(scene.screen == "menu", "back to menu after reset")
+
+	# ---- endless run
+	store.unlocked_chapter = 5
+	store.endless_unlocked = true
+	scene._do_action("endless", null)
+	check(scene.screen == "game" and g.mode == "endless" and g.target == 0, "endless mode starts with no goal")
+	g.rep = 1
+	g.tickets.append({"id": 960, "recipe": "loaf", "payout": 6, "patience": 0.05, "patience_max": 5.0})
+	g.step(0.1)
+	scene._handle_events()
+	check(scene.screen == "result" and String(scene.result_info.get("kind", "")) == "endless" and store.endless_best == 0, "endless run ends on reputation loss")
+	scene._do_action("replay", null)
+	check(scene.screen == "game" and g.mode == "endless", "endless Try again restarts endless mode")
+
+	# =====================================================================
+	# Focus, confirmations, autosave/resume, carried-shop preview, tips
+	# =====================================================================
+	scene.open_menu()
+	store.reset_progress()
+	g.reset_shop_fresh()
+	scene._saved_shop_version = g.shop_version
+	scene.view.run_summary = {}
+	store.tutorial_done = true
+	await process_frame
+
+	print("[keyboard focus]")
+	check(scene.focus_id == "continue" and "continue" in scene.view.nav_ids, "menu focuses Continue and exposes nav regions")
+	var ids: Array = scene.view.nav_ids
+	check(ids.size() >= 5 and ids[0] == "continue", "movement keys walk every menu control in order (Continue first)")
+	check("toggle:dark_mode" in ids, "menu offers a quick dark mode switch to keyboard nav")
+	var dark_was: bool = store.dark_mode
+	scene._on_key(KEY_T)
+	check(store.dark_mode == (not dark_was) and scene.view.dark == store.dark_mode, "T toggles the theme from the menu")
+	scene._on_key(KEY_T)
+	check(store.dark_mode == dark_was and scene.view.dark == dark_was, "T toggles the theme back")
+	scene._on_key(KEY_RIGHT)
+	check(scene.focus_id == String(ids[1]), "Right moves focus to the next control")
+	scene._on_key(KEY_LEFT)
+	check(scene.focus_id == "continue", "Left moves focus back")
+	scene._on_key(KEY_LEFT)
+	check(scene.focus_id == String(ids[ids.size() - 1]), "Left from the first control wraps to the last")
+	scene._on_key(KEY_TAB)
+	check(scene.focus_id == "continue", "Tab wraps forward back to the first")
+	scene._on_key(KEY_TAB, true)
+	check(scene.focus_id == String(ids[ids.size() - 1]), "Shift+Tab wraps backwards")
+	var reg = scene.view.region_by_id("settings")
+	check(reg != null, "controls carry stable ids for keyboard focus")
+	if reg != null:
+		var motion := InputEventMouseMotion.new()
+		motion.position = reg.rect.get_center()
+		scene._unhandled_input(motion)
+		check(scene.focus_id == "settings", "hovering a control moves keyboard focus onto it")
+	scene._set_focus("settings")
+	scene._on_key(KEY_ENTER)
+	await process_frame
+	check(scene.screen == "settings" and scene.focus_id == "toggle:dark_mode", "Enter activates the focused control; settings focuses its first toggle")
+	check("toggle:fullscreen" in scene.view.nav_ids and "reset_progress" in scene.view.nav_ids, "settings exposes all controls to keyboard nav")
+	scene._on_key(KEY_ESCAPE)
+	check(scene.screen == "menu", "Esc backs out of settings")
+	scene._do_action("chapters", null)
+	await process_frame
+	check(scene.screen == "chapters" and scene.focus_id == "start_chapter:0", "chapters screen focuses the next playable chapter")
+	check("endless" not in scene.view.nav_ids, "locked endless mode is not in the keyboard nav path")
+	scene._on_key(KEY_ESCAPE)
+	check(scene.screen == "menu", "Esc backs out of chapters")
+
+	print("[autosave and resume]")
+	scene._do_action("continue", null)
+	check(scene.screen == "game" and g.mode == "campaign" and g.chapter_index == 0 and not scene.tutorial_active, "Continue starts a fresh chapter 1")
+	g.ticket_timer = 1e9
+	g.coins = 17
+	g.total_earned = 17
+	g.day_time = 12.5
+	g.step(0.5)
+	scene._on_focus_out()
+	await process_frame
+	check(scene.screen == "pause" and store.has_run(), "losing window focus pauses and autosaves the run")
+	check(scene.focus_id == "resume", "pause overlay focuses Resume first")
+	check("resume" in scene.view.nav_ids and "restart" in scene.view.nav_ids, "pause overlay controls are keyboard reachable")
+	var saved_day_time: float = g.day_time
+	var saved_coins: int = g.coins
+	scene._do_action("to_menu", null)
+	check(scene.screen == "menu" and String(scene.view.run_summary.get("mode", "")) == "campaign" and int(scene.view.run_summary.get("coins", -1)) == saved_coins, "leaving to the menu keeps the run and the menu can summarize it")
+	scene._do_action("continue", null)
+	check(scene.screen == "game" and g.chapter_index == 0 and g.coins == saved_coins and is_equal_approx(g.day_time, saved_day_time), "Continue resumes the saved run in place (same coins, same day clock)")
+	check(scene.view.banner.get("title", "") == "WELCOME BACK", "resuming shows a welcome-back banner")
+	# mid-run purchases are saved too
+	g.coins = 100
+	scene._do_action("upgrade", "oven")
+	check(g.oven_slots.size() == 3 and g.coins == 65, "oven purchased mid-run")
+	check(store.shop.oven_level == 1 and store.has_run(), "shop change is persisted with the run snapshot")
+	var loaded_run: Dictionary = store.load_run()
+	check(int(loaded_run.get("oven_level", 0)) == 1 and int(loaded_run.get("coins", 0)) == 65, "snapshot holds the mid-run shop and coins")
+	# day rollover also autosaves
+	g.day_time = g.DAY_LENGTH - 0.02
+	g.ticket_timer = 1e9
+	g.step(0.05)
+	scene._handle_events()
+	scene._process(0.0)
+	check(int(store.load_run().get("day", 0)) == 2, "rolling into a new day autosaves the run")
+	scene._open_pause()
+	scene._do_action("resume", null)
+
+	print("[destructive-action confirmations]")
+	scene._on_key(KEY_R)
+	await process_frame
+	check(scene.screen == "confirm" and scene.focus_id == "confirm_no", "R asks first; focus starts on Keep baking")
+	check(String(scene.view.confirm_info.get("title", "")) == "Restart chapter?", "confirm names what will be lost")
+	check("confirm_no" in scene.view.nav_ids and "confirm_yes" in scene.view.nav_ids, "confirm dialog is keyboard operable")
+	scene._on_key(KEY_ESCAPE)
+	check(scene.screen == "game" and g.day == 2 and g.coins == 65, "Esc cancels the confirm and keeps the run")
+	scene._on_key(KEY_R)
+	await process_frame
+	scene._on_key(KEY_ENTER)
+	check(scene.screen == "game" and g.day == 2 and g.coins == 65, "Enter on the focused safe choice cancels")
+	scene._on_key(KEY_R)
+	await process_frame
+	scene._set_focus("confirm_yes")
+	scene._on_key(KEY_ENTER)
+	check(scene.screen == "game" and g.day == 1 and g.coins == 0 and g.total_earned == 0, "confirming restarts the chapter fresh")
+	check(g.oven_slots.size() == 3, "restart keeps the shop built in this chapter")
+	scene._open_pause()
+	scene._do_action("restart", null)
+	check(scene.screen == "confirm", "pause Restart also asks first")
+	scene._do_action("confirm_no", null)
+	check(scene.screen == "pause", "Cancel returns to pause")
+	scene._do_action("resume", null)
+
+	print("[resume vs replace saved run]")
+	scene.start_chapter(1)
+	g.ticket_timer = 1e9
+	g.step(3.0)
+	scene._open_pause()
+	check(store.has_run() and String(store.run_summary().get("mode", "")) == "campaign", "pausing saves the chapter 2 run")
+	scene._do_action("to_menu", null)
+	store.unlocked_chapter = 2  # chapter 2 is cleared content; the saved run is what matters here
+	scene._do_action("chapters", null)
+	await process_frame
+	check("start_chapter:1" in scene.view.nav_ids, "the saved chapter stays playable from the chapters screen")
+	scene._do_action("start_chapter", 0)
+	check(scene.screen == "confirm" and String(scene.view.confirm_info.get("title", "")) == "Replace saved run?", "starting another chapter warns before replacing the saved run")
+	scene._do_action("confirm_no", null)
+	check(scene.screen == "chapters" and String(store.run_summary().get("mode", "")) == "campaign", "cancelling keeps the saved run")
+	scene._do_action("start_chapter", 1)
+	check(scene.screen == "game" and g.chapter_index == 1 and g.day_time > 2.0, "picking the saved chapter resumes it without a dialog")
+	scene._open_pause()
+	scene._do_action("to_menu", null)
+	check(not scene.view.run_summary.is_empty() and int(scene.view.run_summary.get("chapter_index", -1)) == 1, "menu keeps the summary for the saved run")
+
+	print("[contextual one-time tips]")
+	scene._clear_saved_run()
+	store.shop = store.default_shop()
+	store.save_progress()
+	g.reset_shop_fresh()
+	scene.start_chapter(0)
+	store.tutorial_done = false
+	store.tips_seen = {}
+	scene._begin_tutorial()
+	g.coins = 30
+	scene._tip_cooldown = 0.0
+	scene._update_tips(0.0)
+	check(scene.view.tip.is_empty() and not store.tips_seen.has("expansion"), "no tips while the tutorial is live")
+	scene._finish_tutorial(false)
+	scene._tip_cooldown = 0.0
+	scene._update_tips(0.0)
+	check(String(scene.view.tip.get("text", "")).begins_with("EXPANSION") and store.tips_seen.has("expansion"), "first tip points at EXPANSION once 25+ coins are held")
+	check(Rect2(0, 0, 1280, 720).encloses(scene.view.tip.get("target", Rect2())), "tip target is a real on-screen rect")
+	scene._dismiss_tip()
+	scene._maybe_tip("stale")
+	scene._update_tips(0.01)
+	check(scene.view.tip.is_empty(), "cooldown blocks an immediate second tip")
+	scene._tip_cooldown = 0.0
+	scene._update_tips(0.0)
+	check(String(scene.view.tip.get("text", "")).begins_with("Stale"), "queued stale tip shows once the cooldown clears")
+	scene._tip_cooldown = 0.0
+	scene._dismiss_tip()
+	# fill the mix queue, then one more click teaches undo
+	g.mix_active = "cookie"
+	g.mix_queue.clear()
+	g.tray.clear()
+	for i in range(g.MIX_QUEUE_CAP):
+		g.mix_queue.append("cookie")
+	scene._do_action("recipe", 1)
+	scene._tip_cooldown = 0.0
+	scene._dismiss_tip()
+	scene._update_tips(0.0)
+	check(String(scene.view.tip.get("text", "")).begins_with("Mix queue full"), "a full mix queue teaches the Q undo key")
+	check(store.tips_seen.has("undo") and store.tips_seen.has("stale"), "seen tips are recorded")
+	scene._tip_cooldown = 0.0
+	scene._dismiss_tip()
+	g.day = 1
+	g.day_time = g.DAY_LENGTH - 0.01
+	g.step(0.02)
+	scene._handle_events()
+	scene._tip_cooldown = 0.0
+	scene._update_tips(0.0)
+	check(String(scene.view.tip.get("text", "")).begins_with("Day 2 of"), "the first day rollover announces the new day's goal")
+	scene.view._process(float(scene.TIP_LIFE) + 0.1)
+	check(scene.view.tip.is_empty(), "a tip dismisses itself after its lifetime")
+	var seen_cfg := ConfigFile.new()
+	seen_cfg.load(store.progress_path)
+	check(bool(seen_cfg.get_value("tips", "expansion", false)) and bool(seen_cfg.get_value("tips", "day2", false)), "seen tips persist to disk so they never repeat")
+	# second run: no tips at all
+	scene.open_menu()
+	scene.start_chapter(0)
+	g.coins = 30
+	scene._tip_cooldown = 0.0
+	scene._update_tips(0.0)
+	check(scene.view.tip.is_empty(), "a replay shows none of the tips again")
+
+	print("RESULT: %s (%d failures)" % ["OK" if failures == 0 else "FAILED", failures])
+	quit(1 if failures > 0 else 0)

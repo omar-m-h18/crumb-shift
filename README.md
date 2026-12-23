@@ -1,0 +1,124 @@
+# Rising Demand
+
+![Rising Demand](docs/screenshot.png)
+
+A small Godot 4.7 bakery management game. You run a one-room bakery — no people, no
+animals, no living creatures appear anywhere; orders arrive as tickets and the shop is
+just machines, ovens, shelves, bread and coins.
+
+**The twist:** customer tastes keep shifting. A recipe is always **HOT** (pays ×1.6, most
+tickets) and another is **FADING** (pays ×0.8, rare tickets). Every 12–22 seconds the trend
+moves, and every day orders come faster and pile up higher. You expand the oven, mixer,
+shelf and recipe book to keep up before customers run out of patience.
+
+## Campaign
+
+Five chapters, each with a coin goal and a day limit. Finish with reputation to spare to
+earn up to 3 stars. Clearing chapter 5 unlocks Endless mode (no goal, fresh starter stall).
+
+**Your shop carries over between chapters.** Oven slots, mixer speed, shelf space and
+unlocked recipes stay with you for the rest of the campaign, so you open each new chapter
+with everything you built. To keep it from becoming too easy, each chapter's goal and
+order flow scale with the shop you bring: a shop's demand is its throughput (oven slots,
+mixer speed, shelf) times its average menu price, the coin goal becomes
+`base × demand^0.9` (rounded to 10), and order flow follows shop capacity `^1.12`. Goals
+still grow much faster from chapter to chapter than a stronger shop multiplies them, so
+the late chapters stay demanding rather than turning into a victory lap. Endless always
+starts from the fresh starter stall so scores stay comparable.
+
+## Run
+
+```bash
+./play.sh
+```
+
+(or open `project.godot` in Godot 4.7.x; uses the GL Compatibility renderer)
+
+## Screens & persistence
+
+- **Main menu** — Continue resumes a saved run in place; chapters, carried-shop summary
+  (ovens, shelf, mixer, recipes), quick Dark mode switch and a guided-tutorial hint on a
+  fresh shop; Chapters, Settings, How to play, Quit.
+- **Chapters** — five chapter cards (goal scaled to your carried shop, best stars, locked/unlocked).
+- **Settings** — Dark mode, Reduce motion, SFX volume, fullscreen; Reset progress asks first.
+  `T` toggles the theme from any screen.
+- **How to play** — always available from the menu or pause.
+- **HUD clarity** — the ORDERS header shows how many orders are waiting and roughly how
+  many are left today; the goal block shows orders still needed for the goal. Recipe cards
+  show `need N · have M` (orders vs shelf + in-production stock) or current shelf count.
+  The shelf and dough tray headers call out FULL / stale-soon stock, and a countdown under
+  the trend pills shows when tastes shift.
+- **NEXT STEP coach** — a persistent card at the bottom-left of the run suggests one
+  concrete next move (bake an uncovered order, hold off when overstocked, buy an
+  affordable upgrade, catch up on pace) and is clickable when it names a recipe/upgrade.
+- **Tutorial** — a 5-step guided card with progress dots covers baking, selling, the HOT
+  trend, serving orders and hand-off to the NEXT STEP card; no banner covers the HUD while
+  it runs.
+- **Autosave** — the live run is saved on day rollover, on pause, when the window loses
+  focus, and when closing the window. Closing mid-run and relaunching resumes the same
+  day, coins, orders and shop. Losing focus pauses instead of letting timers run.
+- **Confirmations** — R, Restart and replacing a saved run all ask first and name what
+  will be lost; the safe choice is focused by default.
+- **Keyboard** — every screen works without a mouse: arrows / WASD / Tab move focus,
+  Enter or Space activates, Esc goes back. The focused control has a visible ring.
+- **One-time tips** — after the chapter 1 tutorial, contextual hints appear once as they
+  become relevant (Expansion, stale bread, Q undo, first day rollover).
+
+## Controls
+
+- **Click a recipe card** (or press `1`–`5`) to queue it on the mixer; click again to remove
+  the last queued one (`Q` also undoes).
+- **Click an Expansion row** or a locked recipe card to buy it.
+- `Space` pauses, `F` cycles speed (1× / 2× / 3×), `T` toggles dark mode, `Esc` opens the
+  menu, `F11` fullscreen.
+- `R` restarts the chapter (asks first).
+- Click the NEXT STEP coach card to bake the recipe or buy the upgrade it suggests.
+
+## How the shop flows
+
+1. **Mixer** mixes queued recipes into dough (queue holds 4 waiting; mixer pauses if the
+   dough tray is full).
+2. **Dough tray** holds up to 4 doughs waiting for a free **oven slot**.
+3. **Oven** bakes in parallel (starts with 2 slots, expands to 6). Finished items go to the
+   **display shelf**; if the shelf is full they wait in the oven slot ("READY").
+4. **Display shelf** holds up to 10 items (starts at 4) for 26 s. A finished item sells
+   instantly to the oldest matching ticket. Unsold items go stale and are wasted; the
+   header warns when the shelf is FULL or stock is about to go stale.
+5. **Orders** arrive on the left rail with a payout and a patience bar. If patience runs
+   out you lose 1 of 5 reputation. At 0 reputation the bakery closes.
+6. Each new day (45 s) restores 1 reputation and raises the demand curve.
+
+## Project layout
+
+- `scripts/game.gd` — pure simulation logic, deterministic with a seed (no rendering).
+- `scripts/view.gd` — every visual drawn procedurally (light + dark pastel palette).
+- `scripts/main.gd` — input, keyboard focus, game loop, autosave, tutorial/tips, dev flags.
+- `scripts/store.gd` — settings, progress, carried shop and run snapshot (atomic writes).
+- `scripts/sfx.gd` — small procedural sound effects.
+- `tests/test_game.gd`, `tests/test_scene.gd` — headless logic and real-scene tests.
+- `scenes/main.tscn` — the only scene.
+
+## Tests
+
+```bash
+/home/omar/programming/godot/Godot_v4.7.2-stable_linux.x86_64 --headless \
+  --path . --script res://tests/test_game.gd
+
+/home/omar/programming/godot/Godot_v4.7.2-stable_linux.x86_64 --headless \
+  --path . --script res://tests/test_scene.gd
+```
+
+`test_scene.gd` writes to its own temp save directory (via `RD_DATA_DIR`) and never
+touches your real settings or progress.
+
+## Dev flags (after `--`)
+
+- `--preview-progress=N` — fake N-1 cleared chapters in memory (menu/chapters screenshots).
+- `--screen=chapters|settings|help|game|pause|confirm` — open straight on that screen.
+- `--chapter=N` / `--endless` — start that campaign chapter or Endless.
+- `--resume` — press Continue on launch.
+- `--tip=expansion|stale|undo|day` — force-show a contextual tip in game.
+- `--tutorial` — force the chapter 1 tutorial even if already done.
+- `--demo` — autopilot that queues recipes and buys upgrades.
+- `--shot=/path.png --shot-delay=7` — save a viewport screenshot after N seconds and quit.
+- `--collapse` — start with 1 reputation (for testing the game-over screen).

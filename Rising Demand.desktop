@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Rising Demand
+Comment=Bakery management game (Godot 4.7)
+Exec=/home/omar/programming/godot/rising-demand/play.sh
+Path=/home/omar/programming/godot/rising-demand
+Icon=/home/omar/programming/godot/rising-demand/docs/screenshot.png
+Terminal=false
+Categories=Game;
+StartupNotify=false
