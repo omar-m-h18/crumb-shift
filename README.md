@@ -1,6 +1,6 @@
-# Rising Demand
+# Crumb Shift
 
-![Rising Demand](docs/screenshot.png)
+![Crumb Shift](docs/screenshot.png)
 
 A small Godot 4.7 bakery management game. You run a one-room bakery — no people, no
 animals, no living creatures appear anywhere; orders arrive as tickets and the shop is
@@ -41,19 +41,23 @@ starts from the fresh starter stall so scores stay comparable.
   fresh shop; Chapters, Settings, How to play, Quit.
 - **Chapters** — five chapter cards (goal scaled to your carried shop, best stars, locked/unlocked).
 - **Settings** — Dark mode, Reduce motion, SFX volume, fullscreen; Reset progress asks first.
-  `T` toggles the theme from any screen.
+  `T` toggles the theme from any screen. Your chosen game speed (1× / 2× / 3×) is remembered.
 - **How to play** — always available from the menu or pause.
-- **HUD clarity** — the ORDERS header shows how many orders are waiting and roughly how
-  many are left today; the goal block shows orders still needed for the goal. Recipe cards
-  show `need N · have M` (orders vs shelf + in-production stock) or current shelf count.
-  The shelf and dough tray headers call out FULL / stale-soon stock, and a countdown under
-  the trend pills shows when tastes shift.
+- **HUD clarity** — the ORDERS panel keeps a live counter (`Served today · Total`), shows how
+  many orders are waiting, roughly how many are left today and when the next order arrives.
+  Each ticket shows its patience in seconds as well as a bar. The goal block shows orders
+  still needed for the goal; day and trend shifts have numeric countdowns. Recipe cards show
+  `need N · have M` (orders vs shelf + in-production stock) or current shelf count. The shelf
+  and dough tray headers call out FULL / stale-soon stock.
 - **NEXT STEP coach** — a persistent card at the bottom-left of the run suggests one
   concrete next move (bake an uncovered order, hold off when overstocked, buy an
   affordable upgrade, catch up on pace) and is clickable when it names a recipe/upgrade.
-- **Tutorial** — a 5-step guided card with progress dots covers baking, selling, the HOT
-  trend, serving orders and hand-off to the NEXT STEP card; no banner covers the HUD while
-  it runs.
+- **On-the-job training** — a 5-step interactive training shift with a checklist, real
+  waiting practice orders (Cookie first, then the HOT recipe), target highlights and no
+  banner covering the HUD. It hands off to the NEXT STEP coach when finished.
+- **Quality-of-life** — clickable mixer Undo button (`Q` still works), always-visible next
+  order timer and numeric patience/day/trend countdowns, remembered game speed, clickable
+  coach card, keyboard-first menus and autosave.
 - **Autosave** — the live run is saved on day rollover, on pause, when the window loses
   focus, and when closing the window. Closing mid-run and relaunching resumes the same
   day, coins, orders and shop. Losing focus pauses instead of letting timers run.
@@ -67,10 +71,10 @@ starts from the fresh starter stall so scores stay comparable.
 ## Controls
 
 - **Click a recipe card** (or press `1`–`5`) to queue it on the mixer; click again to remove
-  the last queued one (`Q` also undoes).
+  the last queued one (or use the mixer `Undo Q` button / `Q` key).
 - **Click an Expansion row** or a locked recipe card to buy it.
-- `Space` pauses, `F` cycles speed (1× / 2× / 3×), `T` toggles dark mode, `Esc` opens the
-  menu, `F11` fullscreen.
+- `Space` pauses, `F` cycles speed (1× / 2× / 3× — remembered), `T` toggles dark mode,
+  `Esc` opens the menu, `F11` fullscreen.
 - `R` restarts the chapter (asks first).
 - Click the NEXT STEP coach card to bake the recipe or buy the upgrade it suggests.
 
@@ -84,8 +88,8 @@ starts from the fresh starter stall so scores stay comparable.
 4. **Display shelf** holds up to 10 items (starts at 4) for 26 s. A finished item sells
    instantly to the oldest matching ticket. Unsold items go stale and are wasted; the
    header warns when the shelf is FULL or stock is about to go stale.
-5. **Orders** arrive on the left rail with a payout and a patience bar. If patience runs
-   out you lose 1 of 5 reputation. At 0 reputation the bakery closes.
+5. **Orders** arrive on the left rail with a payout, numeric patience timer and bar. If
+   patience runs out you lose 1 of 5 reputation. At 0 reputation the bakery closes.
 6. Each new day (45 s) restores 1 reputation and raises the demand curve.
 
 ## Project layout

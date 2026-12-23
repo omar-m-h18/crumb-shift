@@ -1,5 +1,5 @@
 extends RefCounted
-## Rising Demand - pure game logic (no rendering, fully testable headless).
+## Crumb Shift - pure game logic (no rendering, fully testable headless).
 
 const RECIPES: Array[Dictionary] = [
 	{"id": "loaf", "name": "Loaf", "mix": 1.1, "bake": 2.4, "price": 6, "cost": 0, "color": Color("D9A05B")},
@@ -84,6 +84,7 @@ var _seed_value := 0
 var coins := 0
 var total_earned := 0
 var served := 0
+var served_today := 0
 var wasted := 0
 var rep := MAX_REP
 var day := 1
@@ -319,6 +320,7 @@ func reset() -> void:
 	coins = 0
 	total_earned = 0
 	served = 0
+	served_today = 0
 	wasted = 0
 	rep = MAX_REP
 	day = 1
@@ -406,6 +408,13 @@ func max_tickets() -> int:
 
 func trend_period() -> float:
 	return maxf(9.0, 22.0 - 1.5 * float(day - 1)) * trend_scale
+
+
+## Seconds left in the current day before the day rolls over.
+func day_seconds_left() -> float:
+	if game_over or level_complete:
+		return 0.0
+	return maxf(0.0, DAY_LENGTH - day_time)
 
 
 ## Seconds until the HOT / FADING tastes shift again.
@@ -831,6 +840,7 @@ func _tick_clock(delta: float) -> void:
 	if day_time >= DAY_LENGTH:
 		day_time -= DAY_LENGTH
 		day += 1
+		served_today = 0
 		if day_limit > 0 and day > day_limit:
 			_time_up = true
 			return
@@ -957,6 +967,20 @@ func _spawn_one() -> void:
 	next_ticket_id += 1
 
 
+## Adds a customer order for a specific unlocked recipe. Used by the training
+## shift (and tests) to guarantee a matching order is waiting.
+func add_order(id: String, patience_override: float = -1.0) -> int:
+	if game_over or level_complete or not unlocked.has(id):
+		return -1
+	var base_price: int = RECIPES[recipe_index(id)].price
+	var payout := int(round(float(base_price) * trend_multiplier(id)))
+	var pmax := ticket_patience() if patience_override < 0.0 else maxf(1.0, patience_override)
+	var tid := next_ticket_id
+	next_ticket_id += 1
+	tickets.append({"id": tid, "recipe": id, "payout": payout, "patience": pmax, "patience_max": pmax})
+	return tid
+
+
 func _try_sell() -> void:
 	var sold_ids := {}
 	for t in tickets:
@@ -968,6 +992,7 @@ func _try_sell() -> void:
 			coins += int(t.payout)
 			total_earned += int(t.payout)
 			served += 1
+			served_today += 1
 			sold_ids[int(t.id)] = true
 			events.append({"type": "sale", "recipe": t.recipe, "payout": int(t.payout)})
 	if not sold_ids.is_empty():
@@ -1024,6 +1049,7 @@ func snapshot() -> Dictionary:
 		"coins": coins,
 		"total_earned": total_earned,
 		"served": served,
+		"served_today": served_today,
 		"wasted": wasted,
 		"rep": rep,
 		"day": day,
@@ -1071,6 +1097,7 @@ func restore(d: Dictionary) -> bool:
 	coins = int(d.get("coins", 0))
 	total_earned = int(d.get("total_earned", 0))
 	served = int(d.get("served", 0))
+	served_today = int(d.get("served_today", 0))
 	wasted = int(d.get("wasted", 0))
 	rep = int(d.get("rep", MAX_REP))
 	day = maxi(1, int(d.get("day", 1)))

@@ -20,7 +20,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	# Hermetic save dir: never touch the player's real settings/progress.
-	var data_dir := OS.get_temp_dir().path_join("rising-demand-test-scene")
+	var data_dir := OS.get_temp_dir().path_join("crumb-shift-test-scene")
 	for f in ["settings.cfg", "progress.cfg", "run.cfg"]:
 		var p := data_dir.path_join(f)
 		if FileAccess.file_exists(p):
@@ -66,43 +66,48 @@ func _run() -> void:
 	check(scene.screen == "game" and g.mode == "campaign" and g.chapter_index == 0, "Continue starts chapter 1")
 	check(g.target == 120 and g.day_limit == 5, "chapter 1 has the 120-coin / 5-day goal")
 	check(scene.tutorial_active and scene.tutorial_step == 0 and g.calm, "first run shows tutorial step 0 and calms the world")
-	check(String(scene.view.tutorial.get("text", "")) == "Click Cookie to start mixing", "tutorial step 0 text is the action to do")
-	check(int(scene.view.tutorial.get("step", -1)) == 0 and int(scene.view.tutorial.get("total", 0)) == 5, "tutorial card tracks step 1 of 5")
+	check(String(scene.view.tutorial.get("text", "")) == "First order: bake a Cookie", "training step 0 names the first action")
+	check(int(scene.view.tutorial.get("step", -1)) == 0 and int(scene.view.tutorial.get("total", 0)) == 5, "training card tracks step 1 of 5")
+	check(scene.view.tutorial.get("labels", []).size() == 5, "training card lists the on-the-job checklist")
 	check(scene.view.banner.is_empty(), "tutorial card is not covered by a welcome banner")
+	check(g.tickets_for("cookie") == 1, "training starts with a real Cookie order waiting")
 
 	scene._do_action("recipe", 1)
 	check(g.mix_active == "cookie", "clicking Cookie starts mixing it")
-	check(scene.tutorial_step == 1, "tutorial advances after the first queue")
+	check(scene.tutorial_step == 1, "training advances after the first queue")
 
-	# step 1: bake & sell
-	g.shelf[0] = {"recipe": "cookie", "fresh": 20.0}
-	g.tickets.append({"id": 900, "recipe": "cookie", "payout": 4, "patience": 5.0, "patience_max": 5.0})
-	g.step(0.01)
+	# step 1: bake the Cookie for the waiting training order
+	g.ticket_timer = 1e9
+	for i in range(60):
+		g.step(0.05)
 	scene._handle_events()
-	check(g.served == 1 and scene.tutorial_step == 2, "a regular sale advances the tutorial to the HOT step")
+	check(g.served == 1 and scene.tutorial_step == 2, "baking the Cookie fulfils the training order and reaches the HOT step")
+	check(g.tickets_for(g.craving) >= 1, "a HOT order is seeded for the next lesson")
 
-	# step 2: hot sale
+	# step 2: bake & sell the HOT recipe
 	var hot: String = g.craving
-	var hot_base: int = int(g.RECIPES[g.recipe_index(hot)].price)
-	var hot_pay := int(round(float(hot_base) * 1.6))
-	g.shelf[1] = {"recipe": hot, "fresh": 20.0}
-	g.tickets.append({"id": 901, "recipe": hot, "payout": hot_pay, "patience": 5.0, "patience_max": 5.0})
-	g.step(0.01)
+	var hot_idx: int = g.recipe_index(hot)
+	scene._do_action("recipe", hot_idx)
+	for i in range(80):
+		g.step(0.05)
 	scene._handle_events()
-	check(g.served == 2 and scene.tutorial_step == 3, "a HOT-priced sale advances the tutorial to serve 5")
-	check(int(scene.view.tutorial.get("step", -1)) == 3 and String(scene.view.tutorial.get("text", "")) == "Serve 5 orders", "tutorial card explains the current step")
+	check(g.served == 2 and scene.tutorial_step == 3, "a HOT-priced sale advances the training to serve 5")
+	check(int(scene.view.tutorial.get("step", -1)) == 3 and String(scene.view.tutorial.get("text", "")) == "Serve 5 orders", "training card explains the current step")
 
 	# step 3: serve 5
 	g.served = 4
-	g.shelf[2] = {"recipe": "loaf", "fresh": 20.0}
+	g.tickets.clear()
+	g.ticket_timer = 1e9
+	g.shelf[0] = {"recipe": "loaf", "fresh": 20.0}
 	g.tickets.append({"id": 902, "recipe": "loaf", "payout": 6, "patience": 5.0, "patience_max": 5.0})
 	g.step(0.01)
 	scene._handle_events()
-	check(scene.tutorial_step == 4 and bool(scene.view.tutorial.get("done", false)), "5th served order shows the ready card")
-	check(String(scene.view.tutorial.get("sub", "")).contains("NEXT STEP"), "ready card points at the next-step coach")
+	check(scene.tutorial_step == 4 and bool(scene.view.tutorial.get("done", false)), "5th served order shows the training complete card")
+	check(String(scene.view.tutorial.get("text", "")).begins_with("Training done"), "training complete copy hands off to the shift")
+	check(String(scene.view.tutorial.get("sub", "")).contains("NEXT STEP"), "complete card points at the next-step coach")
 	scene._do_action("tutorial_done", null)
-	check(not scene.tutorial_active and store.tutorial_done and not g.calm, "Bake on finishes the tutorial")
-	check(scene.view.toast_msg.contains("NEXT STEP"), "finishing the tutorial explains the coach card")
+	check(not scene.tutorial_active and store.tutorial_done and not g.calm, "Start shift finishes the training")
+	check(scene.view.toast_msg.contains("NEXT STEP"), "finishing the training explains the coach card")
 	# the persistent coach card appears once the tutorial is over and acts on click
 	g.mix_active = ""
 	g.mix_queue.clear()
@@ -135,6 +140,7 @@ func _run() -> void:
 	check(scene.screen == "game", "Resume returns to the game")
 	scene._do_action("speed", 2)
 	check(scene.speed_idx == 2 and scene.view.speed_idx == 2, "speed chip sets 3×")
+	check(store.speed_idx == 2, "speed choice is remembered in settings")
 
 	# Q undo last queued recipe
 	g.mix_active = ""
@@ -142,6 +148,15 @@ func _run() -> void:
 	g.mix_queue.append("loaf")
 	scene._on_key(KEY_Q)
 	check(g.mix_queue.is_empty(), "Q removes the last queued recipe")
+	# mixer Undo button is the mouse-accessible equivalent
+	g.mix_queue.append("loaf")
+	await process_frame
+	await process_frame
+	var undo_reg = scene.view.region_by_id("undo")
+	check(undo_reg != null and String(undo_reg.get("action", "")) == "undo", "mixer exposes a clickable Undo button while recipes are queued")
+	if undo_reg != null:
+		scene._do_action(String(undo_reg.get("action", "")), undo_reg.get("arg"))
+		check(g.mix_queue.is_empty(), "clicking Undo removes the last queued recipe")
 
 	# ---- shop actions
 	g.coins = 100

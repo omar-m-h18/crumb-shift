@@ -20,6 +20,7 @@ var dark_mode := false
 var fullscreen := false
 var reduce_motion := false
 var sfx_volume := 0.7
+var speed_idx := 0  # remembered game speed: 0 = 1x, 1 = 2x, 2 = 3x
 
 # progress
 var unlocked_chapter := 1  # 1-based highest chapter available
@@ -75,6 +76,7 @@ func load_settings() -> void:
 	fullscreen = bool(cfg.get_value("visual", "fullscreen", fullscreen))
 	reduce_motion = bool(cfg.get_value("visual", "reduce_motion", reduce_motion))
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", sfx_volume)), 0.0, 1.0)
+	speed_idx = clampi(int(cfg.get_value("gameplay", "speed_idx", speed_idx)), 0, 2)
 
 
 func save_settings() -> void:
@@ -85,6 +87,7 @@ func save_settings() -> void:
 	cfg.set_value("visual", "fullscreen", fullscreen)
 	cfg.set_value("visual", "reduce_motion", reduce_motion)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("gameplay", "speed_idx", speed_idx)
 	_atomic_save(cfg, settings_path)
 
 

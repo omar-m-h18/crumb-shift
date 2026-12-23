@@ -27,6 +27,7 @@ func _initialize() -> void:
 	s.load_all()
 	check(not s.dark_mode and not s.fullscreen and not s.reduce_motion, "settings default to light, windowed, motion on")
 	check(is_equal_approx(s.sfx_volume, 0.7), "sound defaults to 70%")
+	check(s.speed_idx == 0, "speed preference defaults to 1x")
 	check(s.unlocked_chapter == 1 and not s.has_progress() and not s.endless_unlocked, "fresh progress starts with chapter 1 only")
 	check(s.stars == [0, 0, 0, 0, 0] and s.best_earned == [0, 0, 0, 0, 0], "stars and bests start at zero")
 	check(not s.tutorial_done and s.tutorial_step == 0, "tutorial starts unseen at step 0")
@@ -36,15 +37,19 @@ func _initialize() -> void:
 	s.fullscreen = true
 	s.reduce_motion = true
 	s.sfx_volume = 0.4
+	s.speed_idx = 2
 	s.save_settings()
 	var s2 = StoreScript.new(sp, pp)
 	s2.load_all()
 	check(s2.dark_mode and s2.fullscreen and s2.reduce_motion and is_equal_approx(s2.sfx_volume, 0.4), "settings survive a reload")
+	check(s2.speed_idx == 2, "remembered game speed survives a reload")
 	s2.sfx_volume = 5.0
+	s2.speed_idx = 9
 	s2.save_settings()
 	var s3 = StoreScript.new(sp, pp)
 	s3.load_all()
 	check(is_equal_approx(s3.sfx_volume, 1.0), "saved volume is clamped to 0..1")
+	check(s3.speed_idx == 2, "saved speed is clamped to 1x..3x")
 
 	print("[chapter records]")
 	check(not s3.has_progress(), "settings alone do not count as progress")

@@ -36,7 +36,8 @@ func _run() -> void:
 	await _frames(4)
 	var sp := "user://shot_settings.cfg"
 	var pp := "user://shot_progress.cfg"
-	scene.store = StoreScript.new(sp, pp)
+	var rp := "user://shot_run.cfg"
+	scene.store = StoreScript.new(sp, pp, rp)
 	scene.store.load_all()
 	scene.store.reset_progress()
 	scene.store.dark_mode = false
@@ -90,16 +91,18 @@ func _run() -> void:
 	scene.store.tutorial_done = false
 	scene.store.tutorial_step = 0
 	scene.start_chapter(0)
-	scene.game.tickets.clear()
 	await _grab("09_tutorial_light")
 
 	# tutorial step 2 (dark)
 	scene.store.dark_mode = true
 	scene._apply_settings()
+	scene.store.tutorial_done = false
+	scene.store.tutorial_step = 0
 	scene.start_chapter(0)
 	scene.game.tickets.clear()
+	scene.game.served = 1
 	scene.tutorial_step = 2
-	scene._sync_tutorial()
+	scene._set_tutorial_step(2)
 	await _grab("10_tutorial_dark_hot")
 
 	# running game, dark, chapter 3, with demo autopilot for a few seconds
@@ -185,7 +188,7 @@ func _run() -> void:
 	scene._handle_events()
 	await _grab("17_result_time_dark")
 
-	for p in [sp, pp]:
+	for p in [sp, pp, rp]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	quit(0)

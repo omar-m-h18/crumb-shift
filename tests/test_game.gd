@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless logic tests for Rising Demand.
+## Headless logic tests for Crumb Shift.
 ## Run:  ./Godot_... --headless --path <project> --script res://tests/test_game.gd
 
 const GameScript := preload("res://scripts/game.gd")
@@ -48,6 +48,7 @@ func _initialize() -> void:
 	_test_chapter_setup()
 	_test_carry_shop()
 	_test_advice_and_forecast()
+	_test_counters_and_training_orders()
 	print("RESULT: %s (%d failures)" % ["OK" if failures == 0 else "FAILED", failures])
 	quit(1 if failures > 0 else 0)
 
@@ -472,3 +473,28 @@ func _test_advice_and_forecast() -> void:
 	check(g2.trend_seconds_left() > 0.0 and g2.trend_seconds_left() <= g2.trend_period(), "trend countdown stays within the trend period")
 	var summary: Dictionary = g2.shop_summary({"oven_level": 1, "mixer_level": 2, "shelf_level": 1, "unlocked": ["loaf", "cookie", "croissant"]})
 	check(int(summary.oven_slots) == 3 and int(summary.shelf_slots) == 6 and is_equal_approx(float(summary.mixer_speed), 1.6) and int(summary.recipes) == 3, "shop summary reports slots, mixer speed and menus")
+
+
+func _test_counters_and_training_orders() -> void:
+	print("[orders counters and training orders]")
+	var g = GameScript.new(77)
+	g.ticket_timer = 1e9
+	var tid: int = g.add_order("cookie", 20.0)
+	check(tid > 0 and g.tickets.size() == 1 and g.tickets[0].recipe == "cookie", "add_order places a waiting order for a recipe")
+	check(g.add_order("muffin") == -1, "add_order rejects a locked recipe")
+	g.shelf[0] = {"recipe": "cookie", "fresh": 20.0}
+	g.step(0.01)
+	check(g.served == 1 and g.served_today == 1, "selling increments served and served_today")
+	g.day_time = g.DAY_LENGTH - 0.01
+	g.step(0.02)
+	check(g.day == 2 and g.served_today == 0 and g.served == 1, "new day resets served_today and keeps total served")
+	g.tickets.clear()
+	g.add_order("loaf", 20.0)
+	g.shelf[0] = {"recipe": "loaf", "fresh": 20.0}
+	g.step(0.01)
+	var snap: Dictionary = g.snapshot()
+	var g2 = GameScript.new(78)
+	check(g2.restore(snap) and g2.served_today == 1 and g2.served == 2, "snapshot restores served_today and total served")
+	check(g.day_seconds_left() > 0.0 and g.day_seconds_left() <= g.DAY_LENGTH, "day countdown stays within the day length")
+	g.day_time = g.DAY_LENGTH
+	check(is_zero_approx(g.day_seconds_left()), "day countdown reaches zero at day end")

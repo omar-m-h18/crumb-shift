@@ -1,5 +1,5 @@
 extends Node2D
-## Rising Demand - all visuals are drawn in code (flat pastel vector style).
+## Crumb Shift - all visuals are drawn in code (flat pastel vector style).
 ## No sprites, no characters, no creatures: just machines, bread, orders and coins.
 ## Theme-aware (light / dark), draws every screen: menu, chapters, settings, help,
 ## game HUD, pause, results and the first-run tutorial card.
@@ -464,7 +464,7 @@ func _draw_focus() -> void:
 
 func _toast_y() -> float:
 	if screen in ["game", "pause", "result"]:
-		return 152.0 if not tutorial.is_empty() else 84.0
+		return 172.0 if not tutorial.is_empty() else 84.0
 	return 20.0
 
 
@@ -529,7 +529,7 @@ func _draw_menu() -> void:
 	_panel(plate_r, plate, 28, 10)
 	_outline(plate_r, line, 28, 2)
 	_icon(2, Vector2(plate_r.get_center().x, plate_r.get_center().y - 2.0), 31)
-	_text(lx, 240.0, "RISING DEMAND", 40, ink)
+	_text(lx, 240.0, "CRUMB SHIFT", 40, ink)
 	_text(lx + 2.0, 266.0, "A little bakery against shifting tastes.", 13, muted)
 
 	var pitch := Rect2(lx, 294.0, 452.0, 140.0)
@@ -785,7 +785,7 @@ func _draw_help() -> void:
 		["2 · Sell", "Orders appear on the left. If the matching bread is on the shelf it sells at once for coins. Bread left too long goes stale; an order that waits too long costs 1 reputation. Recipe cards show each recipe's demand vs stock (need / have)."],
 		["3 · Chase the trend", "The top bar always shows a HOT recipe (pays ×1.6, ordered most) and a FADING one (pays ×0.8), plus a countdown to the next shift. Your NEXT STEP card (bottom-left) suggests the best next move."],
 		["4 · Grow", "Spend coins in EXPANSION — extra oven slots, a faster mixer, a bigger shelf — and on locked recipe cards. Your shop carries into the next chapter, so its coin goal and order flow both scale up with what you've built. Each chapter has a day limit too."],
-		["Keys", "1–5 bake · Q undo last queue · Space pause · F speed · T dark mode · F11 fullscreen · Esc menu. Every menu works with arrows/Tab + Enter, and your run autosaves when you pause, close the window or alt-tab."],
+		["Keys", "1–5 bake · Q or the Undo button removes the last queued recipe · Space pause · F speed (remembered) · T dark mode · F11 fullscreen · Esc menu. Every menu works with arrows/Tab + Enter, and your run autosaves when you pause, close the window or alt-tab."],
 	]
 	var y := p.position.y + 108.0
 	for sec in sections:
@@ -839,6 +839,7 @@ func _draw_top() -> void:
 		day_txt = "%d/%d" % [game.day, game.day_limit]
 	_text(296, 54, day_txt, 20, ink)
 	_bar(Rect2(350, 48, 54, 6), game.day_time / game.DAY_LENGTH, gold, bar_bg)
+	_text_r(404, 31, "%ds" % int(ceil(game.day_seconds_left())), 9, muted)
 	# goal
 	if game.mode == "campaign" and game.target > 0:
 		var proj: Dictionary = game.goal_projection()
@@ -914,28 +915,28 @@ func _draw_top() -> void:
 
 func _draw_tickets() -> void:
 	_panel(TICKETS_RECT, card, 18, 6)
-	_text(TICKETS_RECT.position.x + 16, TICKETS_RECT.position.y + 26, "ORDERS", 11, muted)
+	var tx := TICKETS_RECT.position.x
+	var ty := TICKETS_RECT.position.y
+	_text(tx + 16, ty + 23, "ORDERS", 11, muted)
+	_text_r(TICKETS_RECT.end.x - 16, ty + 23, "Served today: %d  ·  Total: %d" % [game.served_today, game.served], 10, ink)
 	var today_left: int = game.orders_remaining_today()
-	var head := "~%d orders left today" % today_left
-	if not game.tickets.is_empty():
-		head = "%d waiting · ~%d orders left today" % [game.tickets.size(), today_left]
-	_text_r(TICKETS_RECT.end.x - 16, TICKETS_RECT.position.y + 26, head, 10, muted)
+	var line2 := "%d waiting · ~%d orders left today" % [game.tickets.size(), today_left]
+	if game.ticket_timer >= 0.0 and game.ticket_timer < 100.0:
+		line2 += " · next %.1fs" % game.ticket_timer
+	_text(tx + 16, ty + 41, line2, 10, muted)
 	if game.tickets.is_empty():
-		_text_c(TICKETS_RECT.get_center().x, TICKETS_RECT.position.y + 150, "No orders yet…", 15, muted)
-		var wait_txt := "Orders arrive as the shop warms up."
-		if game.ticket_timer > 0.0 and game.ticket_timer < 100.0:
-			wait_txt = "Next order in ~%.1fs" % game.ticket_timer
-		_text_c(TICKETS_RECT.get_center().x, TICKETS_RECT.position.y + 174, wait_txt, 11, muted)
+		_text_c(TICKETS_RECT.get_center().x, ty + 160, "No orders yet…", 15, muted)
+		_text_c(TICKETS_RECT.get_center().x, ty + 182, "Orders arrive as the shop warms up.", 11, muted)
 		return
 	var sorted: Array = game.tickets.duplicate()
 	sorted.sort_custom(func(a, b): return a.patience < b.patience)
-	var y := TICKETS_RECT.position.y + 38.0
+	var y := ty + 52.0
 	var shown := 0
 	for t in sorted:
 		if shown >= 6:
 			break
-		_draw_ticket(t, Rect2(TICKETS_RECT.position.x + 10, y, TICKETS_RECT.size.x - 20, 60))
-		y += 68.0
+		_draw_ticket(t, Rect2(tx + 10, y, TICKETS_RECT.size.x - 20, 58))
+		y += 64.0
 		shown += 1
 
 
@@ -950,14 +951,20 @@ func _draw_ticket(t: Dictionary, r: Rect2) -> void:
 		_panel(r, card, 14, 4)
 	draw_style_box(_sb(_tint(rec.color, 0.58), 12), Rect2(r.position.x + 8, r.position.y + 8, 44, 44))
 	_icon(idx, Vector2(r.position.x + 30, r.position.y + 30), 15)
-	_text(r.position.x + 62, r.position.y + 26, String(rec.name), 15, ink)
-	_text_r(r.end.x - 12, r.position.y + 27, "+%d" % int(t.payout), 16, gold_dark)
+	_text(r.position.x + 62, r.position.y + 25, String(rec.name), 15, ink)
+	_text_r(r.end.x - 12, r.position.y + 26, "+%d" % int(t.payout), 16, gold_dark)
+	var sec_col := muted
+	if frac < 0.25:
+		sec_col = coral_dark
+	elif frac < 0.5:
+		sec_col = gold_dark
+	_text_r(r.end.x - 58, r.position.y + 25, "%ds" % int(ceil(maxf(0.0, float(t.patience)))), 10, sec_col)
 	var bar_col := sage
 	if frac < 0.5:
 		bar_col = gold
 	if frac < 0.25:
 		bar_col = coral
-	_bar(Rect2(r.position.x + 62, r.position.y + 38, r.size.x - 74, 8), frac, bar_col, bar_bg)
+	_bar(Rect2(r.position.x + 62, r.position.y + 37, r.size.x - 74, 7), frac, bar_col, bar_bg)
 
 
 func _draw_mixer() -> void:
@@ -1005,6 +1012,14 @@ func _draw_mixer() -> void:
 			_icon(qidx, cr.get_center(), 8)
 		else:
 			draw_style_box(_sb(card_deep, 8), cr)
+	var can_undo: bool = game.mix_active != "" or not game.mix_queue.is_empty()
+	var ur := Rect2(x + 177, y + 126, 48, 24)
+	draw_style_box(_sb(card_deep if can_undo else card_alt, 8), ur)
+	if can_undo and _hovered(ur) and screen == "game":
+		_outline(ur, coral, 8, 2)
+	_text_c(ur.get_center().x, ur.get_center().y + 3.5, "Undo Q", 9, ink if can_undo else muted)
+	if can_undo and screen == "game":
+		regions.append({"action": "undo", "rect": ur, "id": "undo"})
 
 
 func _draw_tray() -> void:
@@ -1315,43 +1330,44 @@ func _draw_tutorial() -> void:
 	var armed: bool = bool(tutorial.get("skip_armed", false))
 	var step := clampi(int(tutorial.get("step", 0)), 0, 4)
 	var total := maxi(1, int(tutorial.get("total", 5)))
-	var tw := _tw(text, 15)
-	var subw := _tw(sub, 11) if sub != "" else 0.0
-	if done:
-		var bw := 110.0
-		var w := maxf(420.0, maxf(tw, subw) + bw + 84.0)
-		var r := Rect2(W * 0.5 - w * 0.5, 70.0, w, 76.0)
-		_panel(r, card, 18, 10)
-		_outline(r, sage, 18, 2)
-		_text(r.position.x + 22, r.position.y + 20, "TUTORIAL COMPLETE", 9, sage_dark)
-		_text(r.position.x + 22, r.position.y + 42, text, 15, ink)
-		_text(r.position.x + 22, r.position.y + 60, sub, 11, muted)
-		_button(Rect2(r.end.x - bw - 14, r.position.y + 19, bw, 38), "Bake on", true, "tutorial_done", null, 13)
-		return
-	var w := maxf(420.0, maxf(tw, subw) + 110.0)
-	var r := Rect2(W * 0.5 - w * 0.5, 70.0, w, 72.0)
+	var labels: Array = tutorial.get("labels", [])
+	var r := Rect2(W * 0.5 - 210.0, 70.0, 420.0, 98.0)
 	_panel(r, card, 18, 10)
-	_text(r.position.x + 22, r.position.y + 20, "STEP %d OF %d" % [mini(step + 1, total), total], 9, coral_dark)
-	for i in range(total):
-		var dc := Vector2(r.position.x + 112.0 + i * 12.0, r.position.y + 17.0)
-		var dcol := coral
-		if i < step:
-			dcol = sage_dark
-		elif i > step:
-			dcol = bar_bg
-		draw_circle(dc, 3.0, dcol)
-	_text(r.position.x + 22, r.position.y + 43, text, 15, ink)
-	_text(r.position.x + 22, r.position.y + 61, sub, 11, muted)
-	var sr := Rect2(r.end.x - 68, r.position.y + 21, 52, 30)
-	draw_style_box(_sb(card_deep, 15), sr)
-	if armed:
-		_outline(sr, coral, 15, 2)
-		_text_c(sr.get_center().x, sr.get_center().y + 4, "Sure?", 11, coral_dark)
+	if not done:
+		var hw := _tw("ON-THE-JOB TRAINING", 9)
+		_text(r.position.x + 20, r.position.y + 19, "ON-THE-JOB TRAINING", 9, coral_dark)
+		_text(r.position.x + 20 + hw + 8, r.position.y + 19, "·  STEP %d OF %d" % [mini(step + 1, total), total], 9, muted)
+		_text(r.position.x + 20, r.position.y + 43, text, 15, ink)
+		_text(r.position.x + 20, r.position.y + 61, sub, 11, muted)
+		var sr := Rect2(r.end.x - 68, r.position.y + 11, 52, 28)
+		draw_style_box(_sb(card_deep, 14), sr)
+		if armed:
+			_outline(sr, coral, 14, 2)
+			_text_c(sr.get_center().x, sr.get_center().y + 4, "Sure?", 10, coral_dark)
+		else:
+			if _hovered(sr):
+				_outline(sr, coral, 14, 2)
+			_text_c(sr.get_center().x, sr.get_center().y + 4, "Skip", 10, muted)
+		regions.append({"action": "tutorial_skip", "rect": sr, "id": "tutorial_skip"})
 	else:
-		if _hovered(sr):
-			_outline(sr, coral, 15, 2)
-		_text_c(sr.get_center().x, sr.get_center().y + 4, "Skip", 11, muted)
-	regions.append({"action": "tutorial_skip", "rect": sr, "id": "tutorial_skip"})
+		_text(r.position.x + 20, r.position.y + 19, "TRAINING COMPLETE", 9, sage_dark)
+		_text(r.position.x + 20, r.position.y + 43, text, 15, ink)
+		_text(r.position.x + 20, r.position.y + 61, sub, 11, muted)
+		_button(Rect2(r.end.x - 128, r.position.y + 11, 112, 32), "Start shift", true, "tutorial_done", null, 12)
+	if labels.size() > 0:
+		var lx := r.position.x + 20
+		for i in range(labels.size()):
+			var mark := "○"
+			var lcol := muted
+			if done or i < step:
+				mark = "✓"
+				lcol = sage_dark
+			elif i == step:
+				mark = "●"
+				lcol = coral_dark
+			var item := "%s %s" % [mark, String(labels[i])]
+			_text(lx, r.position.y + 87, item, 9, lcol)
+			lx += _tw(item, 9) + 10.0
 
 	# pointer ring + arrow on the exact target
 	var target: Rect2 = tutorial.get("target", Rect2())

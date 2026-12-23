@@ -1,5 +1,5 @@
 extends Node2D
-## Rising Demand - scene controller: screens, input & keyboard focus, the game loop,
+## Crumb Shift - scene controller: screens, input & keyboard focus, the game loop,
 ## autosave/resume, carried-shop persistence, tutorial, contextual tips, demo hooks.
 
 const GameScript := preload("res://scripts/game.gd")
@@ -145,6 +145,9 @@ func _preview_progress(n: int) -> void:
 
 func _apply_settings() -> void:
 	view.apply_theme(store.dark_mode, store.reduce_motion)
+	speed_idx = clampi(store.speed_idx, 0, 2)
+	if view != null:
+		view.speed_idx = speed_idx
 	if sfx != null:
 		sfx.set_volume(store.sfx_volume)
 	if DisplayServer.get_name() != "headless":
@@ -377,8 +380,8 @@ func _begin_run() -> void:
 	result_info = {}
 	view.result_info = {}
 	view.confirm_info = {}
-	speed_idx = 0
-	view.speed_idx = 0
+	speed_idx = clampi(store.speed_idx, 0, 2)
+	view.speed_idx = speed_idx
 	view.reset_fx()
 	view.tip = {}
 	_tip_queue.clear()
@@ -443,8 +446,8 @@ func _resume_run() -> bool:
 		return false
 	result_info = {}
 	view.result_info = {}
-	speed_idx = 0
-	view.speed_idx = 0
+	speed_idx = clampi(store.speed_idx, 0, 2)
+	view.speed_idx = speed_idx
 	view.reset_fx()
 	view.tip = {}
 	_tip_queue.clear()
@@ -483,6 +486,8 @@ func _resume() -> void:
 func _set_speed(i: int) -> void:
 	speed_idx = clampi(i, 0, 2)
 	view.speed_idx = speed_idx
+	store.speed_idx = speed_idx
+	store.save_settings()
 	sfx.play("click")
 
 
@@ -496,6 +501,10 @@ func _begin_tutorial() -> void:
 	tutorial_active = true
 	tutorial_step = clampi(int(store.tutorial_step), 0, 4)
 	tutorial_skip_armed = 0.0
+	if tutorial_step == 0 and game.tickets_for("cookie") == 0:
+		# training order: a real customer is waiting so the first task has a payoff
+		game.add_order("cookie", 40.0)
+		game.ticket_timer = maxf(game.ticket_timer, 8.0)
 	_sync_tutorial()
 
 
@@ -509,27 +518,27 @@ func _sync_tutorial() -> void:
 	var done := false
 	match tutorial_step:
 		0:
-			text = "Click Cookie to start mixing"
-			sub = "or press 2  ·  the mixer queue holds 4 more"
+			text = "First order: bake a Cookie"
+			sub = "The customer is waiting on the left · click Cookie (or press 2)"
 			target = view.recipe_card_rect(1)
 		1:
-			text = "Watch it bake, then sell"
-			sub = "mixer → oven → shelf → a matching order pays you"
+			text = "Follow it to the shelf"
+			sub = "Mixer → oven → shelf — the waiting order sells itself"
 			target = view.OVEN_RECT
 		2:
 			text = "Bake the HOT recipe"
 			var hot_idx: int = game.recipe_index(game.craving)
 			var hot_name := String(game.RECIPES[hot_idx].name) if hot_idx >= 0 else "the HOT one"
-			sub = "HOT pays ×1.6 and is ordered most — %s right now" % hot_name
+			sub = "HOT pays ×1.6 and is ordered most — bake %s" % hot_name
 			target = view.recipe_card_rect(hot_idx if hot_idx >= 0 else 0)
 		3:
 			text = "Serve 5 orders"
-			sub = "%d / 5 served  ·  orders wait on the left" % mini(5, game.served)
+			sub = "%d / 5 served · match shelf stock to orders on the left" % mini(5, game.served)
 			target = view.TICKETS_RECT
 		_:
 			done = true
-			text = "You're ready — chase the HOT trend!"
-			sub = "NEXT STEP (bottom-left) always shows your next move  ·  How to play is in the pause menu"
+			text = "Training done — you're on shift!"
+			sub = "NEXT STEP (bottom-left) always shows your next move"
 	view.tutorial = {
 		"text": text,
 		"sub": sub,
@@ -538,6 +547,7 @@ func _sync_tutorial() -> void:
 		"skip_armed": tutorial_skip_armed > 0.0,
 		"step": tutorial_step,
 		"total": 5,
+		"labels": ["Bake Cookie", "Watch it sell", "Bake HOT", "Serve 5", "Start shift"],
 	}
 
 
@@ -548,6 +558,14 @@ func _set_tutorial_step(step: int) -> void:
 	tutorial_skip_armed = 0.0
 	if tutorial_step >= 4:
 		sfx.play("buy")
+	# on-the-job training: keep a matching practice order in the queue so the
+	# next lesson can be practised straight away instead of waiting on RNG
+	if tutorial_step == 2 and game.tickets_for(game.craving) == 0:
+		game.add_order(game.craving, 40.0)
+	elif tutorial_step == 3:
+		if game.tickets.is_empty():
+			game.add_order(game.craving, 40.0)
+		game.ticket_timer = minf(game.ticket_timer, 1.2)
 	_sync_tutorial()
 	_save_snapshot()
 
@@ -592,10 +610,10 @@ func _finish_tutorial(skipped: bool) -> void:
 	view.tutorial = {}
 	game.calm = false
 	if skipped:
-		view.toast("Tutorial skipped — How to play lives in the pause menu.")
+		view.toast("Training skipped — How to play lives in the pause menu.")
 	else:
 		sfx.play("day")
-		view.toast("NEXT STEP (bottom-left) shows your next move from here")
+		view.toast("Training complete — NEXT STEP (bottom-left) shows your next move")
 	_save_snapshot()
 
 
@@ -643,7 +661,7 @@ func _tip_def(id: String) -> Dictionary:
 		"stale":
 			return {"text": "Stale frees the slot for 0 coins — bake to the HOT pill", "target": view.SHELF_RECT}
 		"undo":
-			return {"text": "Mix queue full — press Q to undo the last queued recipe", "target": Rect2(view.MIXER_RECT.position.x + 10, view.MIXER_RECT.position.y + 118, view.MIXER_RECT.size.x - 20, 46)}
+			return {"text": "Mix queue full — press Q or click Undo to remove the last queued recipe", "target": Rect2(view.MIXER_RECT.position.x + 10, view.MIXER_RECT.position.y + 118, view.MIXER_RECT.size.x - 20, 46)}
 		"day2":
 			return {"text": "Day 2 of %d — goal %d coins" % [game.day_limit, game.target], "target": Rect2(424, 18, 260, 46)}
 	return {}
@@ -797,13 +815,7 @@ func _on_key(code: int, shift: bool = false) -> void:
 				_confirm("restart", null, screen if screen == "pause" else "game")
 		KEY_Q:
 			if screen == "game":
-				if game.cancel_last_queued():
-					_handle_events()
-					if screen == "game":
-						_save_snapshot()
-					view.toast("Removed the last queued recipe")
-				else:
-					view.toast("Nothing queued to undo")
+				_undo_queue()
 		KEY_F:
 			if screen == "game":
 				_cycle_speed()
@@ -877,6 +889,8 @@ func _do_action(action: String, arg) -> void:
 			_reset_progress_pressed()
 		"recipe":
 			_recipe_pressed(int(arg))
+		"undo":
+			_undo_queue()
 		"upgrade":
 			_upgrade_pressed(String(arg))
 		"pause":
@@ -917,6 +931,16 @@ func _do_action(action: String, arg) -> void:
 		"menu":
 			sfx.play("click")
 			open_menu()
+
+
+func _undo_queue() -> void:
+	if game.cancel_last_queued():
+		_handle_events()
+		if screen == "game":
+			_save_snapshot()
+		view.toast("Removed the last queued recipe")
+	else:
+		view.toast("Nothing queued to undo")
 
 
 func _recipe_pressed(i: int) -> void:

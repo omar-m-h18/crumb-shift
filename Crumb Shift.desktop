@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Rising Demand
+Name=Crumb Shift
 Comment=Bakery management game (Godot 4.7)
 Exec=/home/omar/programming/godot/rising-demand/play.sh
 Path=/home/omar/programming/godot/rising-demand
