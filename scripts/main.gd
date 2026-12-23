@@ -395,11 +395,14 @@ func _begin_run() -> void:
 	view.tutorial = {}
 	if game.mode == "campaign" and game.chapter_index == 0 and (not store.tutorial_done or force_tutorial):
 		_begin_tutorial()
-	game.calm = tutorial_active
+	else:
+		game.calm = false
+		game.training = false
+		game.awaiting_start = true
 	if tutorial_active:
 		view.banner = {}
 	else:
-		view.banner = {"title": "DAY 1", "sub": "Click recipe cards to bake. Chase the HOT trend!", "t": 0.0, "life": 4.0}
+		view.banner = {"title": "DAY 1 — READY", "sub": "Bake your first recipe to start the clock", "t": 0.0, "life": 4.0}
 
 
 func _restart_run() -> void:
@@ -459,11 +462,14 @@ func _resume_run() -> bool:
 	tutorial_skip_armed = 0.0
 	store.tutorial_step = tutorial_step
 	game.calm = tutorial_active
+	game.training = tutorial_active
 	_set_screen("game")
 	_sync_tutorial()
 	view.run_summary = store.run_summary()
 	var sub := "Day %d  ·  %d coins  ·  %d orders served" % [game.day, game.coins, game.served]
-	if game.mode == "endless":
+	if game.awaiting_start and not tutorial_active:
+		sub = "Ready — bake your first recipe to start the clock"
+	elif game.mode == "endless":
 		sub = "Endless  ·  " + sub
 	view.banner = {"title": "WELCOME BACK", "sub": sub, "t": 0.0, "life": 2.6}
 	return true
@@ -501,10 +507,12 @@ func _begin_tutorial() -> void:
 	tutorial_active = true
 	tutorial_step = clampi(int(store.tutorial_step), 0, 4)
 	tutorial_skip_armed = 0.0
+	game.training = true
+	game.calm = true
+	game.awaiting_start = false
 	if tutorial_step == 0 and game.tickets_for("cookie") == 0:
-		# training order: a real customer is waiting so the first task has a payoff
-		game.add_order("cookie", 40.0)
-		game.ticket_timer = maxf(game.ticket_timer, 8.0)
+		# practice order: untimed and never costs reputation
+		game.add_order("cookie", 40.0, true)
 	_sync_tutorial()
 
 
@@ -538,7 +546,7 @@ func _sync_tutorial() -> void:
 		_:
 			done = true
 			text = "Training done — you're on shift!"
-			sub = "NEXT STEP (bottom-left) always shows your next move"
+			sub = "Start shift begins Day 1 fresh · NEXT STEP shows your next move"
 	view.tutorial = {
 		"text": text,
 		"sub": sub,
@@ -558,16 +566,24 @@ func _set_tutorial_step(step: int) -> void:
 	tutorial_skip_armed = 0.0
 	if tutorial_step >= 4:
 		sfx.play("buy")
-	# on-the-job training: keep a matching practice order in the queue so the
+	# on-the-job training: keep matching practice orders in the queue so the
 	# next lesson can be practised straight away instead of waiting on RNG
 	if tutorial_step == 2 and game.tickets_for(game.craving) == 0:
-		game.add_order(game.craving, 40.0)
+		game.add_order(game.craving, 40.0, true)
 	elif tutorial_step == 3:
-		if game.tickets.is_empty():
-			game.add_order(game.craving, 40.0)
-		game.ticket_timer = minf(game.ticket_timer, 1.2)
+		var need := maxi(0, 5 - game.served - game.tickets.size())
+		for j in range(need):
+			var oid: String = game.craving if j % 2 == 0 else _training_other_recipe()
+			game.add_order(oid, 40.0, true)
 	_sync_tutorial()
 	_save_snapshot()
+
+
+func _training_other_recipe() -> String:
+	for rec in game.RECIPES:
+		if game.unlocked.has(rec.id) and String(rec.id) != game.craving:
+			return String(rec.id)
+	return game.craving
 
 
 func _tutorial_event(ev: Dictionary) -> void:
@@ -609,12 +625,14 @@ func _finish_tutorial(skipped: bool) -> void:
 	store.save_progress()
 	view.tutorial = {}
 	game.calm = false
+	game.training = false
+	# Training is a separate practice shift: open the real chapter on a clean Day 1.
+	start_chapter(game.chapter_index)
 	if skipped:
-		view.toast("Training skipped — How to play lives in the pause menu.")
+		view.toast("Training skipped — Day 1 starts fresh. How to play lives in the pause menu.")
 	else:
 		sfx.play("day")
-		view.toast("Training complete — NEXT STEP (bottom-left) shows your next move")
-	_save_snapshot()
+		view.toast("Training complete — Day 1 starts now; NEXT STEP shows your next move")
 
 
 # ---- contextual one-time tips ---------------------------------------------
@@ -672,6 +690,7 @@ func _tip_def(id: String) -> Dictionary:
 func _process(delta: float) -> void:
 	elapsed += delta
 	game.calm = tutorial_active
+	game.training = tutorial_active
 	if tutorial_active:
 		if tutorial_skip_armed > 0.0:
 			tutorial_skip_armed -= delta
@@ -947,6 +966,10 @@ func _recipe_pressed(i: int) -> void:
 	if i < 0 or i >= game.RECIPES.size():
 		return
 	var rec = game.RECIPES[i]
+	if tutorial_active and not game.unlocked.has(rec.id):
+		sfx.play("error")
+		view.toast("Finish training to unlock recipes")
+		return
 	if game.unlocked.has(rec.id):
 		if not game.queue_recipe(i):
 			sfx.play("error")
@@ -967,6 +990,10 @@ func _recipe_pressed(i: int) -> void:
 
 
 func _upgrade_pressed(kind: String) -> void:
+	if tutorial_active:
+		sfx.play("error")
+		view.toast("Finish training to upgrade the shop")
+		return
 	var ok := false
 	var cost := -1
 	match kind:

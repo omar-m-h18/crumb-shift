@@ -87,8 +87,13 @@ func _run() -> void:
 	scene.open_help("menu")
 	await _grab("08_help_light")
 
-	# tutorial step 0 (light)
+	# ready-to-open fresh shift (light)
+	scene.store.tutorial_done = true
+	scene.start_chapter(0)
+	await _grab("18_game_ready_light")
 	scene.store.tutorial_done = false
+
+	# tutorial step 0 (light)
 	scene.store.tutorial_step = 0
 	scene.start_chapter(0)
 	await _grab("09_tutorial_light")
@@ -96,7 +101,6 @@ func _run() -> void:
 	# tutorial step 2 (dark)
 	scene.store.dark_mode = true
 	scene._apply_settings()
-	scene.store.tutorial_done = false
 	scene.store.tutorial_step = 0
 	scene.start_chapter(0)
 	scene.game.tickets.clear()
@@ -104,6 +108,21 @@ func _run() -> void:
 	scene.tutorial_step = 2
 	scene._set_tutorial_step(2)
 	await _grab("10_tutorial_dark_hot")
+
+	# tutorial serve-5 step with three practice orders (light)
+	scene.store.dark_mode = false
+	scene._apply_settings()
+	scene.store.tutorial_step = 0
+	scene.start_chapter(0)
+	scene.game.tickets.clear()
+	scene.game.served = 2
+	scene.tutorial_step = 3
+	scene._set_tutorial_step(3)
+	await _grab("20_tutorial_serve5_light")
+	scene.tutorial_step = 4
+	scene.game.served = 5
+	scene._set_tutorial_step(4)
+	await _grab("19_tutorial_complete_light")
 
 	# running game, dark, chapter 3, with demo autopilot for a few seconds
 	scene.store.tutorial_done = true
@@ -134,9 +153,11 @@ func _run() -> void:
 	scene.store.dark_mode = true
 	scene._apply_settings()
 	scene.start_chapter(2)
+	scene.game.begin_shift()
 	scene.game.tickets.clear()
 	scene.game.ticket_timer = 1e9
 	scene.game.served = 14
+	scene.game.expired_orders = 2
 	scene.game.wasted = 2
 	scene.game.rep = 5
 	scene.game.day = 4
@@ -148,9 +169,11 @@ func _run() -> void:
 	scene.store.dark_mode = false
 	scene._apply_settings()
 	scene.start_chapter(2)
+	scene.game.begin_shift()
 	scene.game.tickets.clear()
 	scene.game.ticket_timer = 1e9
 	scene.game.served = 14
+	scene.game.expired_orders = 2
 	scene.game.wasted = 2
 	scene.game.rep = 5
 	scene.game.day = 4
@@ -161,6 +184,7 @@ func _run() -> void:
 
 	# lose by reputation
 	scene.start_chapter(1)
+	scene.game.begin_shift()
 	scene.game.tickets.clear()
 	scene.game.ticket_timer = 1e9
 	scene.game.served = 6
@@ -173,17 +197,19 @@ func _run() -> void:
 	scene._handle_events()
 	await _grab("16_result_lose_light")
 
-	# lose by time limit (dark)
+	# lose by time limit (dark, chapter 1: 5 days)
 	scene.store.dark_mode = true
 	scene._apply_settings()
-	scene.start_chapter(1)
+	scene.start_chapter(0)
+	scene.game.begin_shift()
 	scene.game.tickets.clear()
 	scene.game.ticket_timer = 1e9
 	scene.game.served = 9
+	scene.game.expired_orders = 1
 	scene.game.wasted = 1
 	scene.game.day = scene.game.day_limit
 	scene.game.day_time = scene.game.DAY_LENGTH - 0.01
-	scene.game.total_earned = 180
+	scene.game.total_earned = 100
 	scene.game.step(0.02)
 	scene._handle_events()
 	await _grab("17_result_time_dark")

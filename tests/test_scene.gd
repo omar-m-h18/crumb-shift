@@ -65,24 +65,32 @@ func _run() -> void:
 	scene._do_action("continue", null)
 	check(scene.screen == "game" and g.mode == "campaign" and g.chapter_index == 0, "Continue starts chapter 1")
 	check(g.target == 120 and g.day_limit == 5, "chapter 1 has the 120-coin / 5-day goal")
-	check(scene.tutorial_active and scene.tutorial_step == 0 and g.calm, "first run shows tutorial step 0 and calms the world")
+	check(scene.tutorial_active and scene.tutorial_step == 0 and g.calm and g.training and not g.awaiting_start, "first run shows training step 0 and freezes the chapter world")
 	check(String(scene.view.tutorial.get("text", "")) == "First order: bake a Cookie", "training step 0 names the first action")
 	check(int(scene.view.tutorial.get("step", -1)) == 0 and int(scene.view.tutorial.get("total", 0)) == 5, "training card tracks step 1 of 5")
 	check(scene.view.tutorial.get("labels", []).size() == 5, "training card lists the on-the-job checklist")
 	check(scene.view.banner.is_empty(), "tutorial card is not covered by a welcome banner")
-	check(g.tickets_for("cookie") == 1, "training starts with a real Cookie order waiting")
+	check(g.tickets_for("cookie") == 1 and bool(g.tickets[0].get("practice", false)), "training starts with a real untimed Cookie practice order")
+
+	# training protects the shop economy and resets it on Start shift
+	g.coins = 100
+	scene._do_action("upgrade", "oven")
+	check(g.oven_slots.size() == 2 and scene.view.toast_msg.contains("Finish training"), "training blocks shop upgrades")
+	scene._do_action("recipe", 2)
+	check(not g.unlocked.has("croissant") and scene.view.toast_msg.contains("Finish training"), "training blocks recipe unlocks")
+	g.coins = 0
 
 	scene._do_action("recipe", 1)
 	check(g.mix_active == "cookie", "clicking Cookie starts mixing it")
 	check(scene.tutorial_step == 1, "training advances after the first queue")
 
 	# step 1: bake the Cookie for the waiting training order
-	g.ticket_timer = 1e9
 	for i in range(60):
 		g.step(0.05)
 	scene._handle_events()
 	check(g.served == 1 and scene.tutorial_step == 2, "baking the Cookie fulfils the training order and reaches the HOT step")
 	check(g.tickets_for(g.craving) >= 1, "a HOT order is seeded for the next lesson")
+	check(is_zero_approx(g.day_time) and g.day == 1 and bool(g.tickets[0].get("practice", false)), "training freezes the chapter clock; waiting orders are untimed practice")
 
 	# step 2: bake & sell the HOT recipe
 	var hot: String = g.craving
@@ -93,20 +101,22 @@ func _run() -> void:
 	scene._handle_events()
 	check(g.served == 2 and scene.tutorial_step == 3, "a HOT-priced sale advances the training to serve 5")
 	check(int(scene.view.tutorial.get("step", -1)) == 3 and String(scene.view.tutorial.get("text", "")) == "Serve 5 orders", "training card explains the current step")
+	check(g.tickets.size() == 3 and is_zero_approx(g.day_time), "serve-5 step seeds three practice orders with no clock pressure")
 
-	# step 3: serve 5
-	g.served = 4
-	g.tickets.clear()
-	g.ticket_timer = 1e9
-	g.shelf[0] = {"recipe": "loaf", "fresh": 20.0}
-	g.tickets.append({"id": 902, "recipe": "loaf", "payout": 6, "patience": 5.0, "patience_max": 5.0})
-	g.step(0.01)
+	# step 3: queue all three practice orders and let them bake & sell
+	for t in g.tickets:
+		scene._do_action("recipe", g.recipe_index(String(t.recipe)))
+	for i in range(300):
+		g.step(0.05)
 	scene._handle_events()
-	check(scene.tutorial_step == 4 and bool(scene.view.tutorial.get("done", false)), "5th served order shows the training complete card")
+	check(g.served == 5 and scene.tutorial_step == 4 and bool(scene.view.tutorial.get("done", false)), "5th served practice order shows the training complete card")
 	check(String(scene.view.tutorial.get("text", "")).begins_with("Training done"), "training complete copy hands off to the shift")
 	check(String(scene.view.tutorial.get("sub", "")).contains("NEXT STEP"), "complete card points at the next-step coach")
+
 	scene._do_action("tutorial_done", null)
-	check(not scene.tutorial_active and store.tutorial_done and not g.calm, "Start shift finishes the training")
+	check(not scene.tutorial_active and store.tutorial_done and not g.calm and not g.training, "Start shift finishes the training")
+	check(scene.screen == "game" and g.day == 1 and is_zero_approx(g.day_time) and g.coins == 0 and g.served == 0 and g.total_earned == 0, "Start shift resets to a clean Day 1")
+	check(g.awaiting_start and g.target == 120, "real shift opens ready; the clock waits for the first recipe")
 	check(scene.view.toast_msg.contains("NEXT STEP"), "finishing the training explains the coach card")
 	# the persistent coach card appears once the tutorial is over and acts on click
 	g.mix_active = ""
@@ -122,6 +132,7 @@ func _run() -> void:
 	if coach != null:
 		scene._do_action(String(coach.action), coach.arg)
 		check(g.mix_active != "" or not g.mix_queue.is_empty(), "clicking the coach card queues the suggested recipe")
+		check(not g.awaiting_start, "first queued recipe opens the shift and starts the clock")
 		g.mix_active = ""
 		g.mix_queue.clear()
 
@@ -170,6 +181,7 @@ func _run() -> void:
 	check(g.coins == 35 and g.oven_slots.size() == 3, "unaffordable upgrade does not charge")
 	scene._do_action("upgrade", "shelf")
 	check(g.coins == 10 and g.shelf.size() == 6, "affordable shelf upgrade adds 2 slots")
+	check(scene.view.toast_msg.contains("goal scale"), "upgrade toast discloses the future goal scale")
 
 	# ---- completing the chapter
 	g.rep = 5
@@ -194,17 +206,21 @@ func _run() -> void:
 	g.step(0.1)
 	scene._handle_events()
 	check(scene.screen == "result" and String(scene.result_info.get("kind", "")) == "lose" and String(scene.result_info.get("reason", "")) == "rep", "losing all reputation ends the run")
+	check(scene.view.toast_msg.contains("Loaf order expired") and g.expired_orders == 1, "expiry names the expired order and shows the reputation loss")
 	scene._do_action("replay", null)
 	check(scene.screen == "game" and g.chapter_index == 1 and g.rep == 5 and g.total_earned == 0, "Try again replays the chapter fresh")
 	check(g.oven_slots.size() == 3 and g.target == exp2, "Try again keeps the carried shop and its goal")
+	check(g.awaiting_start, "Try again opens the fresh shift in the ready state")
 
 	# ---- losing by day limit
+	g.begin_shift()
 	g.day = g.day_limit
 	g.day_time = g.DAY_LENGTH - 0.01
 	g.total_earned = 100
 	g.step(0.02)
 	scene._handle_events()
 	check(scene.screen == "result" and String(scene.result_info.get("reason", "")) == "time", "running out of days ends the run with TIME'S UP")
+	check(g.day == g.day_limit, "time-up keeps the final day number (no Day 6/5)")
 	scene._do_action("menu", null)
 	check(scene.screen == "menu", "Main menu returns to the menu")
 
@@ -297,6 +313,8 @@ func _run() -> void:
 	print("[autosave and resume]")
 	scene._do_action("continue", null)
 	check(scene.screen == "game" and g.mode == "campaign" and g.chapter_index == 0 and not scene.tutorial_active, "Continue starts a fresh chapter 1")
+	check(g.awaiting_start, "a fresh chapter waits in the ready state")
+	g.begin_shift()
 	g.ticket_timer = 1e9
 	g.coins = 17
 	g.total_earned = 17
@@ -358,6 +376,8 @@ func _run() -> void:
 
 	print("[resume vs replace saved run]")
 	scene.start_chapter(1)
+	check(g.awaiting_start, "chapter 2 also opens in the ready state")
+	g.begin_shift()
 	g.ticket_timer = 1e9
 	g.step(3.0)
 	scene._open_pause()
@@ -391,6 +411,9 @@ func _run() -> void:
 	scene._update_tips(0.0)
 	check(scene.view.tip.is_empty() and not store.tips_seen.has("expansion"), "no tips while the tutorial is live")
 	scene._finish_tutorial(false)
+	check(g.awaiting_start and g.coins == 0 and g.day == 1, "finishing training resets practice coins and opens a ready Day 1")
+	g.coins = 30
+	g.begin_shift()
 	scene._tip_cooldown = 0.0
 	scene._update_tips(0.0)
 	check(String(scene.view.tip.get("text", "")).begins_with("EXPANSION") and store.tips_seen.has("expansion"), "first tip points at EXPANSION once 25+ coins are held")

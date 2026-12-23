@@ -43,21 +43,29 @@ starts from the fresh starter stall so scores stay comparable.
 - **Settings** — Dark mode, Reduce motion, SFX volume, fullscreen; Reset progress asks first.
   `T` toggles the theme from any screen. Your chosen game speed (1× / 2× / 3×) is remembered.
 - **How to play** — always available from the menu or pause.
-- **HUD clarity** — the ORDERS panel keeps a live counter (`Served today · Total`), shows how
-  many orders are waiting, roughly how many are left today and when the next order arrives.
-  Each ticket shows its patience in seconds as well as a bar. The goal block shows orders
-  still needed for the goal; day and trend shifts have numeric countdowns. Recipe cards show
-  `need N · have M` (orders vs shelf + in-production stock) or current shelf count. The shelf
-  and dough tray headers call out FULL / stale-soon stock.
+- **HUD clarity** — the ORDERS panel keeps live counters (`Served today · Total`), labels
+  `in queue`, `~expected today` and the next arrival (or `queue full`), and each ticket shows
+  its patience in seconds. Top-bar labels distinguish `COINS TO SPEND` (balance) from
+  `GOAL PROGRESS … coins earned` (cumulative) and show `~N more to serve` for pace. Recipe
+  cards show `need N · have M`; shelf and tray call out FULL / stale-soon stock; day and
+  trend shifts show numeric countdowns.
+- **Ready to open** — a fresh chapter waits in the `Ready` state (banner + ORDERS hint) and
+  starts its Day 1 clock and order arrivals only when you queue your first recipe.
 - **NEXT STEP coach** — a persistent card at the bottom-left of the run suggests one
   concrete next move (bake an uncovered order, hold off when overstocked, buy an
   affordable upgrade, catch up on pace) and is clickable when it names a recipe/upgrade.
-- **On-the-job training** — a 5-step interactive training shift with a checklist, real
-  waiting practice orders (Cookie first, then the HOT recipe), target highlights and no
-  banner covering the HUD. It hands off to the NEXT STEP coach when finished.
-- **Quality-of-life** — clickable mixer Undo button (`Q` still works), always-visible next
-  order timer and numeric patience/day/trend countdowns, remembered game speed, clickable
-  coach card, keyboard-first menus and autosave.
+- **On-the-job training** — a separate protected practice shift: a 5-step checklist docked
+  in the ORDERS rail (never covering the stations), untimed practice orders (Cookie first,
+  then the HOT recipe, then three serve-5 practice orders), no clock, no goal, no reputation
+  loss, and shop purchases/unlocks wait until the real shift. `Start shift` opens Chapter 1
+  fresh on Day 1 with practice coins cleared and hands off to the NEXT STEP coach.
+- **First-shift ramp** — Day 1 starts lighter (3 concurrent orders, slower arrivals,
+  20–24 s patience); pressure rises on later days. Results show both `Orders expired` and
+  `Items gone stale`, an expired order is named in a toast with the reputation loss, and
+  the final day ends on the day limit (no Day 6/5).
+- **Quality-of-life** — clickable mixer Undo button (`Q` also works), remembered game speed,
+  clickable coach card, goal-scale disclosure in EXPANSION and purchase toasts, keyboard-first
+  menus and autosave.
 - **Autosave** — the live run is saved on day rollover, on pause, when the window loses
   focus, and when closing the window. Closing mid-run and relaunching resumes the same
   day, coins, orders and shop. Losing focus pauses instead of letting timers run.

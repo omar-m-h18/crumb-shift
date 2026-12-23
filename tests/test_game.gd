@@ -45,6 +45,7 @@ func _initialize() -> void:
 	_test_stars()
 	_test_cancel_queue()
 	_test_calm_tutorial()
+	_test_practice_and_ready_shift()
 	_test_chapter_setup()
 	_test_carry_shop()
 	_test_advice_and_forecast()
@@ -99,11 +100,18 @@ func _test_expiry_and_gameover() -> void:
 	g.tickets.append({"id": 1, "recipe": "loaf", "payout": 6, "patience": 0.1, "patience_max": 0.1})
 	g.step(0.2)
 	check(g.rep == 4 and g.tickets.is_empty(), "expired ticket costs 1 reputation")
-	check(has_event(g.drain_events(), "ticket_expired"), "ticket_expired event emitted")
+	var ex: Array = g.drain_events()
+	var exp_ev: Dictionary = {}
+	for e in ex:
+		if e.type == "ticket_expired":
+			exp_ev = e
+	check(not exp_ev.is_empty() and int(exp_ev.get("rep_lost", 0)) == 1 and String(exp_ev.get("recipe", "")) == "loaf", "expiry event names the recipe and reputation lost")
+	check(g.expired_orders == 1, "expired order counter tracks the lost customer")
 	g.rep = 1
 	g.tickets.append({"id": 2, "recipe": "loaf", "payout": 6, "patience": 0.05, "patience_max": 0.1})
 	g.step(0.1)
 	check(g.game_over and g.rep == 0, "losing last reputation ends the game")
+	check(g.expired_orders == 2, "game-over expiry is counted too")
 	check(not g.queue_recipe(0), "no queueing after game over")
 	advance(g, 5.0)
 	check(g.day == 1 and g.tickets.is_empty(), "simulation freezes after game over")
@@ -169,7 +177,7 @@ func _test_day_rollover() -> void:
 	g.drain_events()
 	g.step(0.02)
 	check(g.day == 2 and g.rep == 4 and g.day_time < 0.05, "new day restores 1 reputation and advances the day")
-	check(g.max_tickets() == 5 and g.spawn_interval() < 2.9, "demand scales up with each day")
+	check(g.max_tickets() == 4 and g.spawn_interval() < 3.4, "demand scales up with each day")
 	var evs: Array = g.drain_events()
 	var found := false
 	for e in evs:
@@ -191,7 +199,7 @@ func _test_ticket_spawning() -> void:
 	advance(g, 20.0)
 	check(g.tickets.size() >= 2, "more tickets keep arriving")
 	check(g.tickets.size() <= g.max_tickets(), "concurrent tickets respect the cap")
-	check(g.max_tickets() == 4 and is_equal_approx(g.spawn_interval(), 2.9), "day 1 baseline: 4 concurrent orders, 2.9s spawn interval")
+	check(g.max_tickets() == 3 and is_equal_approx(g.spawn_interval(), 3.4), "day 1 baseline: 3 concurrent orders, 3.4s spawn interval")
 	var g4 = GameScript.new(31)
 	g4.ticket_timer = 1e9
 	var ok := true
@@ -201,7 +209,7 @@ func _test_ticket_spawning() -> void:
 		var t: Dictionary = g4.tickets[0]
 		var price: int = g4.RECIPES[g4.recipe_index(t.recipe)].price
 		var expected := int(round(float(price) * g4.trend_multiplier(t.recipe)))
-		if int(t.payout) != expected or not g4.unlocked.has(t.recipe) or float(t.patience) < 8.9:
+		if int(t.payout) != expected or not g4.unlocked.has(t.recipe) or float(t.patience) < 19.9:
 			ok = false
 	check(ok, "payouts follow the trend multiplier and recipes stay unlocked")
 
@@ -316,11 +324,64 @@ func _test_calm_tutorial() -> void:
 	g.calm = true
 	g.tickets.append({"id": 1, "recipe": "loaf", "payout": 6, "patience": 0.05, "patience_max": 5.0})
 	g.step(0.1)
-	check(g.rep == 5 and g.tickets.is_empty(), "calm mode: an expired order costs no reputation")
+	check(g.rep == 5 and g.tickets.is_empty() and g.expired_orders == 1, "calm mode: an expired order costs no reputation but is counted")
 	g.calm = false
 	g.tickets.append({"id": 2, "recipe": "loaf", "payout": 6, "patience": 0.05, "patience_max": 5.0})
 	g.step(0.1)
 	check(g.rep == 4, "calm off: an expired order costs 1 reputation again")
+
+
+func _test_practice_and_ready_shift() -> void:
+	print("[ready shift and practice mode]")
+	var g = GameScript.new(101)
+	g.awaiting_start = true
+	g.ticket_timer = 0.2
+	g.step(3.0)
+	check(is_zero_approx(g.day_time) and g.tickets.is_empty(), "ready state: no clock or arrivals until the first recipe")
+	check(g.day == 1 and g.rep == 5, "ready state keeps day and reputation unchanged")
+	check(g.queue_recipe(0) and not g.awaiting_start, "first queued recipe opens the shift")
+	g.step(0.25)
+	check(g.day_time > 0.0 and g.tickets.size() == 1, "opened shift starts its clock and arrival timer")
+	var g0 = GameScript.new(102)
+	g0.awaiting_start = true
+	g0.begin_shift()
+	g0.step(0.1)
+	check(g0.day_time > 0.0, "begin_shift opens the clock without queueing")
+
+	var t = GameScript.new(103)
+	t.training = true
+	t.calm = true
+	t.ticket_timer = 0.05
+	t.add_order("cookie", 5.0, true)
+	advance(t, 10.0)
+	check(is_zero_approx(t.day_time) and t.day == 1, "practice shift freezes the day clock")
+	check(t.tickets.size() == 1 and bool(t.tickets[0].practice) and is_equal_approx(float(t.tickets[0].patience), 5.0), "practice orders never expire or get replaced by random tickets")
+	check(t.rep == 5 and not t.game_over, "practice shift cannot lose reputation")
+	check(t.expired_orders == 0, "practice orders are not counted as expired")
+	t.shelf[0] = {"recipe": "cookie", "fresh": 20.0}
+	t.step(0.01)
+	check(t.served == 1 and t.total_earned > 0 and not t.level_complete, "practice orders still pay and can never win the chapter")
+	t.add_order("loaf", 40.0, true)
+	var snap: Dictionary = t.snapshot()
+	var t2 = GameScript.new(104)
+	check(t2.restore(snap) and t2.training and bool(t2.tickets[0].practice), "snapshot restores practice mode and practice tickets")
+	check(t2.expired_orders == 0, "snapshot restores expired-order counter")
+	var r = GameScript.new(105)
+	r.awaiting_start = true
+	var rsnap: Dictionary = r.snapshot()
+	var r2 = GameScript.new(106)
+	check(r2.restore(rsnap) and r2.awaiting_start, "snapshot restores the ready-to-open state")
+	r2.step(2.0)
+	check(is_zero_approx(r2.day_time), "restored ready state stays paused until opened")
+
+	# final day ends cleanly without inventing a day past the limit
+	var f = GameScript.new(107)
+	f.ticket_timer = 1e9
+	f.day = f.day_limit
+	f.day_time = f.DAY_LENGTH - 0.01
+	f.step(0.02)
+	check(f.game_over and f.fail_reason == "time" and f.day == f.day_limit, "final day ends on the day limit (no Day 6/5)")
+	check(has_event(f.drain_events(), "game_over"), "time-up emits a game_over event on the final day")
 
 
 func _test_chapter_setup() -> void:

@@ -86,6 +86,7 @@ var total_earned := 0
 var served := 0
 var served_today := 0
 var wasted := 0
+var expired_orders := 0
 var rep := MAX_REP
 var day := 1
 var day_time := 0.0
@@ -111,6 +112,8 @@ var next_ticket_id := 1
 var ticket_timer := 0.0
 var _time_up := false
 var calm := false  # tutorial mode: order expiries cost no reputation
+var training := false  # practice shift: no clock, no random orders, no goal
+var awaiting_start := false  # fresh shift: clock starts when the first recipe is queued
 
 var game_over := false
 var level_complete := false
@@ -322,6 +325,10 @@ func reset() -> void:
 	served = 0
 	served_today = 0
 	wasted = 0
+	expired_orders = 0
+	training = false
+	awaiting_start = false
+	calm = false
 	rep = MAX_REP
 	day = 1
 	day_time = 0.0
@@ -398,12 +405,13 @@ func mix_duration(id: String) -> float:
 
 
 func spawn_interval() -> float:
-	var base := maxf(0.85, 2.9 - (0.15 + pace) * float(day - 1))
+	# Friendlier Day 1, converging to the old late-day pressure.
+	var base := maxf(0.85, 3.4 - (0.27 + pace) * float(day - 1))
 	return maxf(0.18, base / flow_scale())
 
 
 func max_tickets() -> int:
-	return mini(6, 3 + day)
+	return mini(6, 2 + day)
 
 
 func trend_period() -> float:
@@ -425,7 +433,7 @@ func trend_seconds_left() -> float:
 
 
 func ticket_patience() -> float:
-	return maxf(9.0, 15.0 - 0.5 * float(day - 1)) + rng.randf_range(0.0, 4.0)
+	return maxf(12.0, 20.0 - 0.8 * float(day - 1)) + rng.randf_range(0.0, 4.0)
 
 
 func trend_multiplier(id: String) -> float:
@@ -516,6 +524,7 @@ func queue_recipe(index: int) -> bool:
 	var id: String = RECIPES[index].id
 	if not unlocked.has(id):
 		return false
+	awaiting_start = false
 	if mix_active == "" and mix_queue.is_empty():
 		mix_active = id
 		mix_progress = 0.0
@@ -526,6 +535,11 @@ func queue_recipe(index: int) -> bool:
 	mix_queue.append(id)
 	events.append({"type": "queued", "recipe": id})
 	return true
+
+
+## Opens a fresh shift: the Day 1 clock and order arrivals begin.
+func begin_shift() -> void:
+	awaiting_start = false
 
 
 ## Mouse-misclick insurance: undo the most recent recipe queued.
@@ -786,10 +800,10 @@ func advice() -> Dictionary:
 	if mode == "campaign" and target > 0:
 		var proj := goal_projection()
 		if String(proj.state) == "behind":
-			return {"kind": "pace", "text": "Behind pace — ~%d more orders needed for the goal. Keep the shelf moving" % int(proj.orders_to_goal), "recipe": "", "upgrade": ""}
+			return {"kind": "pace", "text": "Behind pace — ~%d more orders to serve for the goal. Keep the shelf moving" % int(proj.orders_to_goal), "recipe": "", "upgrade": ""}
 		if String(proj.state) == "on_track":
-			return {"kind": "ok", "text": "On track — ~%d orders to goal. Keep orders covered" % int(proj.orders_to_goal), "recipe": "", "upgrade": ""}
-		return {"kind": "ok", "text": "Ahead of pace — ~%d orders to goal. Keep steady" % int(proj.orders_to_goal), "recipe": "", "upgrade": ""}
+			return {"kind": "ok", "text": "On track — ~%d more orders to serve. Keep orders covered" % int(proj.orders_to_goal), "recipe": "", "upgrade": ""}
+		return {"kind": "ok", "text": "Ahead of pace — ~%d more orders to serve. Keep steady" % int(proj.orders_to_goal), "recipe": "", "upgrade": ""}
 	return {"kind": "ok", "text": "Orders covered — keep the shelf fresh and chase the HOT trend", "recipe": "", "upgrade": ""}
 
 
@@ -814,13 +828,17 @@ func goal_progress() -> float:
 func step(delta: float) -> void:
 	if game_over or level_complete:
 		return
-	_tick_clock(delta)
+	if not training and not awaiting_start:
+		_tick_clock(delta)
+		_spawn_tickets(delta)
 	_tick_mixer(delta)
 	_tick_oven(delta)
-	_spawn_tickets(delta)
 	_try_sell()
 	_tick_tickets(delta)
-	_tick_shelf(delta)
+	if not training:
+		_tick_shelf(delta)
+	if training:
+		return
 	if mode == "campaign" and target > 0 and total_earned >= target:
 		level_complete = true
 		events.append({"type": "level_complete", "target": target, "day": day})
@@ -838,12 +856,14 @@ func step(delta: float) -> void:
 func _tick_clock(delta: float) -> void:
 	day_time += delta
 	if day_time >= DAY_LENGTH:
+		# The last day ends the run without inventing an extra Day N+1.
+		if day_limit > 0 and day >= day_limit:
+			day_time = DAY_LENGTH
+			_time_up = true
+			return
 		day_time -= DAY_LENGTH
 		day += 1
 		served_today = 0
-		if day_limit > 0 and day > day_limit:
-			_time_up = true
-			return
 		rep = mini(MAX_REP, rep + 1)
 		events.append({"type": "new_day", "day": day})
 	trend_time += delta
@@ -963,13 +983,14 @@ func _spawn_one() -> void:
 	var base_price: int = RECIPES[recipe_index(pick)].price
 	var payout := int(round(float(base_price) * trend_multiplier(pick)))
 	var pmax := ticket_patience()
-	tickets.append({"id": next_ticket_id, "recipe": pick, "payout": payout, "patience": pmax, "patience_max": pmax})
+	tickets.append({"id": next_ticket_id, "recipe": pick, "payout": payout, "patience": pmax, "patience_max": pmax, "practice": false})
 	next_ticket_id += 1
 
 
 ## Adds a customer order for a specific unlocked recipe. Used by the training
-## shift (and tests) to guarantee a matching order is waiting.
-func add_order(id: String, patience_override: float = -1.0) -> int:
+## shift (and tests) to guarantee a matching order is waiting. Practice orders
+## never expire.
+func add_order(id: String, patience_override: float = -1.0, practice: bool = false) -> int:
 	if game_over or level_complete or not unlocked.has(id):
 		return -1
 	var base_price: int = RECIPES[recipe_index(id)].price
@@ -977,7 +998,7 @@ func add_order(id: String, patience_override: float = -1.0) -> int:
 	var pmax := ticket_patience() if patience_override < 0.0 else maxf(1.0, patience_override)
 	var tid := next_ticket_id
 	next_ticket_id += 1
-	tickets.append({"id": tid, "recipe": id, "payout": payout, "patience": pmax, "patience_max": pmax})
+	tickets.append({"id": tid, "recipe": id, "payout": payout, "patience": pmax, "patience_max": pmax, "practice": practice})
 	return tid
 
 
@@ -1006,11 +1027,16 @@ func _try_sell() -> void:
 func _tick_tickets(delta: float) -> void:
 	var kept: Array[Dictionary] = []
 	for t in tickets:
+		if bool(t.get("practice", false)):
+			kept.append(t)
+			continue
 		t.patience -= delta
 		if t.patience <= 0.0:
-			if not calm:
+			expired_orders += 1
+			var lost := 0 if calm else 1
+			if lost > 0:
 				rep -= 1
-			events.append({"type": "ticket_expired", "recipe": t.recipe, "id": t.id})
+			events.append({"type": "ticket_expired", "recipe": t.recipe, "id": t.id, "rep_lost": lost})
 		else:
 			kept.append(t)
 	tickets = kept
@@ -1051,6 +1077,9 @@ func snapshot() -> Dictionary:
 		"served": served,
 		"served_today": served_today,
 		"wasted": wasted,
+		"expired_orders": expired_orders,
+		"training": training,
+		"awaiting_start": awaiting_start,
 		"rep": rep,
 		"day": day,
 		"day_time": day_time,
@@ -1099,6 +1128,9 @@ func restore(d: Dictionary) -> bool:
 	served = int(d.get("served", 0))
 	served_today = int(d.get("served_today", 0))
 	wasted = int(d.get("wasted", 0))
+	expired_orders = int(d.get("expired_orders", 0))
+	training = bool(d.get("training", false))
+	awaiting_start = bool(d.get("awaiting_start", false))
 	rep = int(d.get("rep", MAX_REP))
 	day = maxi(1, int(d.get("day", 1)))
 	day_time = float(d.get("day_time", 0.0))
@@ -1136,6 +1168,7 @@ func restore(d: Dictionary) -> bool:
 				"payout": int(t.payout),
 				"patience": float(t.patience),
 				"patience_max": float(t.get("patience_max", t.patience)),
+				"practice": bool(t.get("practice", false)),
 			})
 	next_ticket_id = maxi(1, int(d.get("next_ticket_id", 1)))
 	ticket_timer = float(d.get("ticket_timer", 0.0))
