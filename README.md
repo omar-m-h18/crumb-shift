@@ -127,7 +127,10 @@ starts from the fresh starter stall so scores stay comparable.
 - `CHANGELOG.md` — release notes mirroring What's New.
 - `tests/test_game.gd`, `tests/test_store.gd`, `tests/test_scene.gd` — headless logic, store and real-scene tests.
 - `skills/single-screen-game-ui-ux/` — reusable UI/UX audit skill (SKILL.md + evidence, examples, tests).
+- `skills/adaptive-product-sense/` — reusable, project-agnostic product-sense skill (SKILL.md + evidence, examples, tests).
 - `docs/skill-research/single-screen-game-ui-ux/` — research workbook, baseline/candidate records.
+- `docs/skill-research/adaptive-product-sense/` — research workbook, source ledger, baseline/candidate transcripts.
+- `docs/audits/` — identify-only product audit, product-sense review and earlier UI/review notes.
 - `scenes/main.tscn` — the only scene.
 
 ## Tests

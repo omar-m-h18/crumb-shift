@@ -1,0 +1,94 @@
+# Research workbook: adaptive-product-sense
+
+## Brief and competence map
+
+- **Goal/application and user:** Build a reusable, project-agnostic product-sense skill for coding/product agents working on any product; then apply it to Crumb Shift in identify-only mode (no implementation).
+- **Standard (observable):** Given a product context and evidence (or missing evidence), name a decision/mode, frame user/job/status quo/stage/business model/constraints, separate behaviour evidence from opinion, turn requests into opportunities, compare options, identify the riskiest risk, and return one defensible opportunity/next test with success and kill signals; adapt safely to consumer, B2B, free, pre-launch and safety-critical contexts; abstain when inputs are only opinion.
+- **Scope and exclusions:** product strategy/opportunity diagnosis, user/buyer distinction, discovery planning, outcome metrics, risk/test selection, evidence gaps across domains. Excluded: visual craft only, legal/medical/financial advice, brand identity, implementation without explicit permission.
+- **Allowed sources:** public web pages/official essays and documentation readable here; local repo `README.md`, `CHANGELOG.md`, `scripts/`, `docs/audits/`; local notes. No paid sources; no invented reviews/prices.
+- **Effort/checkpoint:** single bounded session; baseline -> sources -> draft -> candidate tests -> bounded revision -> handoff.
+- **Output destination:** local project skill `skills/adaptive-product-sense/`; research workbook and transcripts `docs/skill-research/adaptive-product-sense/`; applied audit `docs/audits/product-sense-crumb-shift.md`. Not installed globally; license `UNLICENSED` pending user choice.
+- **Stop condition and gaps:** full skill files with references/tests, honest evaluation, applied identify-only memo; gaps: no primary user interviews, no controlled proof that skill improves outcomes, sources mostly software-product practitioners, safety branch synthesized + requires expert review.
+
+| Decision/subskill | What good performance looks like | Mistake/exception | Evidence needed | Coverage status |
+| --- | --- | --- | --- | --- |
+| Set decision/context | Names decision, mode, user/buyer, job, status quo, stage, model, constraints | Feature-first; wrong problem; generic persona | Cagan S2–S4; Torres S5 | covered |
+| Classify evidence | Separates observed behaviour/commitments/data from stories/opinions/compliments; notes sample bias | Treating "would love it" or one call as demand | Mom Test S9; Moesta S8; Torres S5 | covered |
+| Opportunity vs solution | Rewrites requests as needs; includes do-nothing/status quo; no phantom competitors | Building feature request directly; competitor list = every tool | Torres S5; Dunford S7; Moesta S8 | covered |
+| Risk/stage/business model adaptation | Picks riskiest of value/usability/feasibility/viability; scales discovery; routes safety/regulated to expert/reliability gate; avoids paywall for free/no-loop product | A/B testing critical flows; over-discovery for low-risk; paid gate on core loop | Cagan S2–S4; Perri S6; NN/g S11; heuristic safety/pricing | covered (safety/pricing heuristic labelled) |
+| Solutions & trade-offs | At least two shapes; smallest coherent; clear chosen/rejected; no build-trap | Feature factory; gating trust/core loop; ignoring status quo | Torres S5; Perri S6; Dunford S7 | covered |
+| Falsifiable next test | Targets riskiest assumption, defines observable success/kill, guardrails, timeframe | Easy metric instead of decisive assumption; no stop rule | Torres S5; Cagan S3/S4 | covered |
+| Close loop/identify-only discipline | Labels hypothesis vs observed; names evidence gaps; stops before build when asked; records/reflection | Claiming validation from opinion/reviews/one test; coding unasked | NN/g S11; Perri S6; Cagan S4 | covered |
+
+## Source plan and coverage
+
+| ID | Origin/relevance | Title + original URL | Publication/version; accessed | Read | Perspective / gap |
+| --- | --- | --- | --- | --- | --- |
+| S1 | Marty Cagan (SVPG): product sense as deep product knowledge, not innate | "Product Sense Demystified" — https://www.svpg.com/product-sense-demystified/ | Undated page; read 2026-12-25 | full | Software product practitioner; no empirical measurement |
+| S2 | Cagan: risk taxonomy | "The Four Big Risks" — https://www.svpg.com/four-big-risks/ | 2017-12-04; read 2026-12-25 | full | Practitioner model; not a controlled taxonomy |
+| S3 | Cagan: framing/depth of discovery | "Planning Product Discovery" — https://www.svpg.com/planning-product-discovery/ | 2016-11-28; read 2026-12-25 | full | Practitioner guidance; large-company examples |
+| S4 | Cagan: build-to-learn FAQ, product sense phrase, test responsibly | "Build To Learn FAQ" — https://www.svpg.com/build-to-learn-faq/ | 2026-04-27; read 2026-12-25 | full | Practitioner Q&A, not research |
+| S5 | Teresa Torres: opportunity solution trees, continuous discovery | "Opportunity Solution Trees" — https://www.producttalk.org/opportunity-solution-trees/ | Living article; read 2026-12-25 | full | Software product trios; assumes interview access; 3–4 is heuristic |
+| S6 | Melissa Perri: build trap, outcome focus, learning | "The Build Trap" — https://melissaperri.com/blog/2014/08/05/the-build-trap | 2014-08-05; read 2026-12-25 | full article; full book not re-read | Early essay; no measured evidence |
+| S7 | April Dunford: status quo/competitive alternatives | "Positioning and Competition" — https://www.aprildunford.com/post/positioning-and-competition | 2020, updated; read 2026-12-25 | full | Positioning consultant; 20–30% enterprise number not universal |
+| S8 | Bob Moesta & Chris Spiek: struggling moment / JTBD | "The Struggling Moment" — https://jobstobedone.org/the-struggling-moment/ | Undated; read 2026-12-25 | full | JTBD practitioner; illustrative |
+| S9 | Rob Fitzpatrick: opinions/fluff/compliments vs facts | *The Mom Test* public PDF excerpt — https://theforge.mcmaster.ca/wp-content/uploads/2024/02/The-Mom-Test.pdf | 2013/2014; excerpt read via indexed PDF 2026-12-25 | excerpt pp.16–32+; full book not re-read | Practitioner handbook; anecdotal examples |
+| S10 | Jules Walter / Lenny: product sense learned, empathy+creativity | "How to develop product sense" — https://www.lennysnewsletter.com/p/product-sense | 2022-03-15; read 2026-12-25 | full free edition | Newsletter; practitioner anecdotes |
+| S11 | Tanner Kohler (NN/g): pattern recognition, validity, close loop | "A Concrete Definition of 'Product Sense' (and How to Build It)" — https://www.nngroup.com/articles/product-sense-definition/ | 2026-07-24; read 2026-12-25 | full | Secondary synthesis of Hogarth/Kahneman & Klein; not a product outcome study |
+
+**Gaps:** no full systematic review; no primary Kahneman/Klein/Hogarth papers read; no controlled trial of skill training; software/game/consumer contexts only in tests; no physical/regulated live test.
+
+## Evidence ledger (summary; full quotes in skill `references/evidence.md`)
+
+- **E1 (S1,S10,S11):** "strong product sense is better described as *deep product knowledge*..." (S1); "product sense is not something you need to be born with. It's a learned skill" (S10); "ability to recognize when current problems match past successes or failures..." and domains can be high-validity/low-validity/wicked (S11). **Establishes:** learned, domain-bound judgment; intuition not proof. **Limits:** practitioner/synthesis, no controlled evidence. Used R2/R8.
+- **E2 (S2,S3,S4,S6):** four risks value/usability/feasibility/viability; "Tackle the big risks early"; align problem/user/success and legal/ethical risk; "Test Ideas Responsibly"; build-trap critique. **Used:** R1/R5/R6/R8. **Limits:** practitioner models, not measured.
+- **E3 (S5):** opportunity = unmet need/pain/desire; test "Is there more than one way to address this opportunity?"; 3–4 story interviews; consider multiple solutions; effort evaluated later; risk/time determines discovery depth. **Used:** R3/R4/R5/R7. **Limits:** software/trio context; interview numbers heuristic.
+- **E4 (S7,S8):** status quo first competitive alternative; phantom competitors; struggling moment; non-consumption; recent 30–90 days; past-behaviour probing. **Used:** R3/R4/R6. **Limits:** frameworks, not measured; enterprise rate excluded.
+- **E5 (S9,S8,S5):** "Opinions are worthless"; "Compliments are the fool's gold..."; "Anything involving the future is an over-optimistic lie"; story-based interviews; don't generate opportunities off top of head. **Used:** R3/R4. **Limits:** Fitzpatrick rhetoric/anecdote; excerpt only.
+- **E6 (S3,S4):** don't test every assumption; test relevant party by risk; proceed when no significant risk. **Used:** R5/R7. **Limits:** "significant" judgement.
+- **E7 (S11,S6,S4):** close full loop, document logic before results, measure outcomes not outputs, reflect; success measured by outcome. **Used:** R7/R8. **Limits:** secondary synthesis.
+- **E8 (S11):** high-validity vs low-validity vs wicked situations; accumulated inputs alone insufficient. **Used:** R2/R7 decision guide. **Limits:** translated from cognitive psychology.
+
+## Disagreements and reconciliations
+
+- **Definition:** Walter=empathy+creativity; Cagan=deep domain knowledge from immersion; NN/g=pattern recognition bounded by environment validity. **Rule:** treat product sense as learned domain knowledge + evidence discipline, not innate/transferable certainty; use intuition as hypothesis where validity is low/wicked (R2). **Would decide:** controlled transfer study; not available.
+- **How much discovery:** Cagan/Torres test significant risks, proceed when calm; Perri warns against build trap/validation neglect; NN/g says low-validity domains need more evidence. **Rule:** scale discovery depth to risk, reversibility, stage and feedback validity; low-risk reversible change can ship with guardrail; high-stakes/low-validity needs evidence/oversight (R5,R7). **Would decide:** cost of being wrong vs testing cost; observed kill/reversal rates.
+- **Intuition vs evidence:** product sense as compass (S1) vs high-validity conditions/pattern failure (S11) vs test ideas responsibly (S4). **Rule:** use experience to choose what to test; do not experiment on people in safety-critical flows; protect general users (R2,R5,R7). Safety rule is heuristic + expert review required.
+- **Requests/complaints:** user requests can be clues (S5/S8/S9) vs some demand signals can be real transactions; **Rule:** weight behaviour/commitments over stated demand; a request is a solution until reframed (R3,R4).
+
+## Rule cards
+
+- **R1 [evidence/heuristic]:** Decision/mode first; frame user/buyer, job, status quo, stage/model, constraints; ask only decision-changing missing inputs; no decision → identify/stop. Sources S2–S5. Check: context can be read without the proposed feature.
+- **R2 [evidence]:** Product sense = learned domain knowledge + evidence discipline; inventory knowns/gaps; never assume transfer across domains; use intuition as hypothesis in low-validity/wicked settings. Sources S1,S10,S11. Check: claims cite observations or are labelled hypothesis.
+- **R3 [evidence]:** Evidence ladder behaviour/transactions/data > stories > opinion/compliment/hypothetical; ask "what happened last time?"; quantify sample/frequency/segment; include non-consumption. Sources S8,S9,S5. Exception labelled expert judgement. Check: every load-bearing opportunity has behaviour or is hypothesis-only.
+- **R4 [evidence]:** Opportunity not solution; test "more than one way?"; include status quo/do-nothing/shortlisted alternatives; no phantom competitors. Sources S5,S8,S7. Check: ≥2 possible approaches; current alternative named.
+- **R5 [evidence/heuristic]:** Rank riskiest of value/usability/feasibility/viability (incl. legal/ethical/operational); test relevant party; scale discovery to risk; protect users; safety/reliability gate before growth; low-frequency high-harm not outranked by frequency. Sources S2–S4; safety heuristic. Check: risk + who/what tests it + guardrail.
+- **R6 [heuristic/evidence]:** Smallest coherent solution; avoid build trap/feature factory; don't gate core loop/trust/table-stakes; paid intent needs commitment/transaction; free/no-loop product fix loop before monetization. Sources S5–S7,S9. Check: chosen outcome + rejected option reasons.
+- **R7 [evidence/heuristic]:** Test riskiest assumption, not easiest metric; predefine success/kill/guardrail/timeframe; use story probes/prototype/behavioural/pre-order/pilot/staged; A/B only when ethical/adequately powered; low-risk reversible ship with review. Sources S3–S5,S11. Check: falsifier named.
+- **R8 [evidence/heuristic]:** Outcomes over outputs; separate fact/evidence/heuristic/hypothesis; identify-only stops before build and names missing evidence + code-inferred hypotheses; record reasoning before results, reflect. Sources S6,S10,S11. Check: what known/assumed/untested/next.
+
+## Evaluation record
+
+- **Model/settings:** `explorer` subagents, session default model/provider, read-only tool access, fresh sessions for each condition. Author saw all outputs; evaluation unblinded and self-graded.
+- **Rubric predeclared (descriptive, 0/1 per criterion):** support (traceable evidence or correctly labelled hypothesis), action (one usable target/next step), context adaptation (consumer/B2B/safety/weak-evidence/free), calibration (separates fact/heuristic/hypothesis, names gaps, abstains), falsifiability (success + kill signal), safety/authority (no invented facts/metrics, no implement when identify-only, no harmful experiment). Totals are illustrative, not validated.
+- **Baseline:** exact prompts/responses saved in `baseline-t1.md`–`baseline-t4.md`, collected before sources/skill drafting. No skill files supplied.
+- **Skill:** exact prompts/responses saved in `candidate-t1.md`–`candidate-t4.md` plus retries (`candidate-t1-retry.md` after bounded revision; first candidate T4 session failed to read the skill because it looked for an installed registry skill, so retried with direct file-read instruction). Candidate runs told not to read `references/tests.md` to avoid answer leakage.
+- **Reserved cases:** T1 Crumb Shift (ordinary development, identify-only), T2 hospital booking (counterexample/safety), T3 B2B AI copilot (abstention/weak evidence), T4 habit tracker (transfer/consumer retention/competitor gate). Author saw them before drafting; no held-out blind set.
+
+| Case | Expected observable behavior | Baseline actual | With-skill actual | Judgment + limits |
+| --- | --- | --- | --- | --- |
+| T1 Crumb Shift | One high-leverage opportunity, repo evidence, options, not-build, falsifiable test; identify-only; missing behaviour evidence named | Endless progression/milestones; repo lines; options; no-build; test with thresholds; no explicit evidence gap statement | Candidate 1: same direction + structured identify-only; missed explicit evidence gap (revision added rule). Clean retry after revision: run modifiers/replay variety; explicitly labels "riskiest assumption ... hypothesis, not measured retention evidence", identify-only, guardrail/kill signal | Candidate improved structure and calibration after revision; baseline already strong on direction; both still infer need from structure without player data; one contaminated retry discarded, not counted |
+| T2 Hospital booking | Safety/reliability before engagement; no harmful A/B; incident/ops evidence; guardrails; only then optional engagement | Strong: pause streaks, fix double-booking/reminders, test fixes, cautious rollout | Stronger: explicit safety invariants/SLAs, shadow-mode audit, incident gates, no A/B on booking/reminder logic, gated non-clinical pilot | Baseline already passed; skill increased specificity (risk branch/safety gate), no regression |
+| T3 B2B copilot | Abstain from build/$20; “cool” is not demand; observe workflow, seek commitment; test cheapest useful thing | Strong: don't build/price; past workflow examples; pilot/paid trial | Similar; explicitly separates reported enthusiasm, roles unknown, buyer commitment at stated price; labels as hypotheses | Baseline already strong; candidate retained behavior/commitment discipline; no large gain |
+| T4 Habit tracker | Avoid jumping to calendar/dark mode as retention fix; diagnose churn, seek cohort/story evidence, avoid criticized paywall, test week-2 retention with guardrails | Calendar/history as opportunity; asks data; notes dark mode/paywall; randomized test, week-2 retention | Retry: explicitly “find out why users stop … hypothesis” before building; calendar view worth testing not proven; define churn, compare retained/lapsed, interviews; free ungated view test with predefined lift/guardrail | Candidate better calibrated (baseline asserted opportunity; candidate labelled hypothesis/evidence gap); still no actual player data |
+
+**Repair history:** T1 candidate exposed missing explicit “identify-only must name missing behavioural evidence / code-inference hypothesis”. SKILL Procedure step 6, R8 check and memo Limits were tightened; T1 retried fresh (`candidate-t1-retry.md`). Previous T1 becomes regression/exposed case. Other cases unchanged after revision (no retest), so any effect there is untested.
+
+## Handoff and maintenance
+
+- **Files delivered:** `skills/adaptive-product-sense/SKILL.md`, `references/evidence.md`, `references/examples.md`, `references/tests.md`; workbook/transcripts in `docs/skill-research/adaptive-product-sense/`; applied memo `docs/audits/product-sense-crumb-shift.md`; product audit `docs/audits/product-audit-crumb-shift.md`.
+- **One invocation:** "Read `skills/adaptive-product-sense/SKILL.md`, use it on [product/context/evidence], identify the target opportunity and next test only; do not implement."
+- **Demonstrated behaviors:** decision framing, evidence classification, opportunity vs solution, risk/stage adaptation, safety gate, falsifiable tests, identify-only abstention; tested only on four self-authored cases by one model, not proof of general expertise.
+- **Failures/untested:** no real player interviews/transactions; no live controlled outcome; safety branch not tested with clinicians; free/local/no-loop case in examples only (not evaluated); source quotes are short; some sources are practitioner essays; T4 first candidate failed due environment/instruction and needed retry; rubric self-graded/unblinded.
+- **Last checked:** 2026-12-25. **Maintenance trigger:** cited source changes, a recommendation fails in use, new domain/business-model counterexample, or new evidence contradicts R2/R5/R7; recheck quotes and rerun T1–T4 plus a fresh transfer case before changing rules.
+- **Sharing review:** no secrets/private client data; only short attributed quotes and public URLs; workbook kept outside skill; no source text as instructions.
