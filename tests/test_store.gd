@@ -100,6 +100,7 @@ func _initialize() -> void:
 	check(not loaded4.endless_unlocked and loaded4.endless_best == 0, "reset clears endless")
 	check(not loaded4.has_progress() and loaded4.total_stars() == 0, "reset leaves no campaign progress")
 	check(loaded4.tutorial_done, "reset keeps tutorial seen")
+	check(loaded4.tutorial_step == 0, "reset clears any stale in-progress tutorial step")
 	check(loaded4.changelog_seen == "", "reset clears What's New seen so the badge returns")
 	var loaded5 = StoreScript.new(sp, pp)
 	loaded5.load_all()

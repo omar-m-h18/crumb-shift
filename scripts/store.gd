@@ -210,6 +210,7 @@ func reset_progress() -> void:
 	best_earned = [0, 0, 0, 0, 0]
 	endless_unlocked = false
 	endless_best = 0
+	tutorial_step = 0
 	shop = default_shop()
 	tips_seen = {}
 	changelog_seen = ""

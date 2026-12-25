@@ -327,6 +327,14 @@ func _run() -> void:
 	check(scene.focus_id == String(ids[1]), "Right moves focus to the next control")
 	scene._on_key(KEY_LEFT)
 	check(scene.focus_id == "continue", "Left moves focus back")
+	scene._on_key(KEY_D)
+	check(scene.focus_id == String(ids[1]), "D moves focus forward like Right")
+	scene._on_key(KEY_A)
+	check(scene.focus_id == "continue", "A moves focus back like Left")
+	scene._on_key(KEY_S)
+	check(scene.focus_id == String(ids[1]), "S moves focus forward like Down")
+	scene._on_key(KEY_W)
+	check(scene.focus_id == "continue", "W moves focus back like Up")
 	scene._on_key(KEY_LEFT)
 	check(scene.focus_id == String(ids[ids.size() - 1]), "Left from the first control wraps to the last")
 	scene._on_key(KEY_TAB)
@@ -514,6 +522,81 @@ func _run() -> void:
 	check(store.tutorial_done, "Replay training does not erase the tutorial-seen flag")
 	scene._finish_tutorial(true)
 	check(scene.screen == "game" and not scene.tutorial_active and not scene.force_tutorial, "finishing replay training returns to normal play")
+
+	print("[review regressions]")
+	check(not scene._tip_def("day").is_empty(), "documented --tip=day alias resolves to the day-2 tip")
+	scene.collapse_next_run = true
+	scene.start_chapter(0)
+	check(g.rep == 1 and not scene.collapse_next_run, "documented --collapse starts the next run with 1 reputation")
+
+	# invalid saved run: clicking the saved chapter/endless should fall back to a fresh run
+	scene.open_menu()
+	store.reset_progress()
+	g.reset_shop_fresh()
+	scene._saved_shop_version = g.shop_version
+	scene.view.run_summary = {}
+	store.unlocked_chapter = 2
+	store.tutorial_done = true
+	store.save_progress()
+	store.save_run({"version": 999, "mode": "campaign", "chapter_index": 1, "day": 2, "coins": 40})
+	scene.view.run_summary = store.run_summary()
+	scene.open_chapters()
+	scene._request_chapter(1)
+	check(scene.screen == "game" and g.chapter_index == 1 and not scene.tutorial_active and not store.has_run(), "an invalid saved chapter snapshot is cleared and the requested chapter starts fresh")
+	scene.open_menu()
+	store.save_run({"version": 999, "mode": "endless", "chapter_index": 0, "day": 2, "coins": 40})
+	scene.view.run_summary = store.run_summary()
+	scene.open_chapters()
+	scene._request_endless()
+	check(scene.screen == "game" and g.mode == "endless" and not store.has_run(), "an invalid saved endless snapshot starts Endless fresh instead of doing nothing")
+
+	# resetting from pause must discard the live run, not leave stale slots
+	scene.open_menu()
+	store.reset_progress()
+	g.reset_shop_fresh()
+	scene._saved_shop_version = g.shop_version
+	scene.view.run_summary = {}
+	store.unlocked_chapter = 2
+	store.tutorial_done = true
+	store.save_progress()
+	scene.start_chapter(1)
+	g.coins = 100
+	scene._do_action("upgrade", "oven")
+	check(g.oven_level == 1 and g.oven_slots.size() == 3, "pause-reset setup buys an oven slot")
+	scene._open_pause()
+	scene._do_action("open_settings", null)
+	check(scene.screen == "settings" and scene.return_screen == "pause", "settings opens from pause")
+	scene._do_action("reset_progress", null)
+	scene._do_action("reset_progress", null)
+	check(scene.screen == "menu" and store.shop.oven_level == 0 and g.oven_level == 0 and not store.has_run(), "reset from pause clears progress, live shop state and the saved run, and returns to the menu")
+	scene._do_action("continue", null)
+	check(scene.screen == "game" and g.chapter_index == 0 and g.oven_slots.size() == 2 and g.coins == 0, "after a pause reset the next run starts with fresh starter capacity")
+
+	# tutorial targeting and restoring a later step without a snapshot
+	store.tutorial_done = false
+	store.tutorial_step = 0
+	store.clear_run()
+	scene.open_menu()
+	scene.start_chapter(0)
+	check(scene.tutorial_active and scene.tutorial_step == 0 and g.tickets_for("cookie") == 1, "training starts at step 0 with a Cookie practice order")
+	scene._do_action("recipe", 0)
+	check(scene.tutorial_step == 0 and g.mix_active == "loaf", "baking Loaf does not advance the step 0 Cookie lesson")
+	scene._do_action("recipe", 1)
+	check(scene.tutorial_step == 1 and g.mix_active == "loaf" and "cookie" in g.mix_queue, "queueing Cookie advances the step 0 lesson even with Loaf mixing")
+	store.tutorial_step = 2
+	store.clear_run()
+	scene.start_chapter(0)
+	check(scene.tutorial_active and scene.tutorial_step == 2 and g.tickets_for(g.craving) >= 1, "resuming tutorial step 2 without a snapshot seeds a HOT practice order")
+	store.tutorial_step = 3
+	store.clear_run()
+	scene.start_chapter(0)
+	check(scene.tutorial_active and scene.tutorial_step == 3 and g.tickets.size() + g.served >= 5, "resuming tutorial step 3 without a snapshot seeds enough practice orders to serve 5")
+	store.tutorial_done = true
+	store.tutorial_step = 0
+	scene.force_tutorial = true
+	scene.open_menu(true)
+	scene.start_chapter(0)
+	check(scene.screen == "game" and scene.tutorial_active and scene.force_tutorial, "--tutorial force survives the startup menu")
 
 	print("RESULT: %s (%d failures)" % ["OK" if failures == 0 else "FAILED", failures])
 	quit(1 if failures > 0 else 0)

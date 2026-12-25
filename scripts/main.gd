@@ -55,6 +55,7 @@ var shot_path := ""
 var shot_delay := 6.0
 var shot_taken := false
 var force_tutorial := false
+var collapse_next_run := false
 
 
 func _ready() -> void:
@@ -91,6 +92,8 @@ func _ready() -> void:
 			force_tutorial = true
 		elif arg == "--resume":
 			resume_arg = true
+		elif arg == "--collapse":
+			collapse_next_run = true
 		elif arg.begins_with("--shot="):
 			shot_path = arg.substr(7)
 		elif arg.begins_with("--shot-delay="):
@@ -128,7 +131,7 @@ func _ready() -> void:
 	elif start_screen_arg == "game":
 		start_chapter(0)
 	else:
-		open_menu()
+		open_menu(true)
 	if tip_arg != "" and screen == "game":
 		var info := _tip_def(tip_arg)
 		if not info.is_empty():
@@ -326,10 +329,11 @@ func _activate_focus() -> void:
 	_do_action(String(reg.action), reg.get("arg"))
 
 
-func open_menu() -> void:
+func open_menu(preserve_force_tutorial: bool = false) -> void:
 	tutorial_active = false
 	tutorial_skip_armed = 0.0
-	force_tutorial = false
+	if not preserve_force_tutorial:
+		force_tutorial = false
 	view.tutorial = {}
 	_dismiss_tip()
 	_set_screen("menu")
@@ -451,6 +455,9 @@ func start_endless() -> void:
 
 
 func _begin_run() -> void:
+	if collapse_next_run:
+		collapse_next_run = false
+		game.rep = 1
 	result_info = {}
 	view.result_info = {}
 	view.confirm_info = {}
@@ -495,6 +502,9 @@ func _request_chapter(index: int) -> void:
 			sfx.play("click")
 			if _resume_run():
 				return
+			# The saved snapshot was invalid and cleared; open the requested chapter fresh.
+			start_chapter(index)
+			return
 		else:
 			_confirm("replace", {"kind": "chapter", "index": index}, "chapters")
 			return
@@ -509,6 +519,8 @@ func _request_endless() -> void:
 			sfx.play("click")
 			if _resume_run():
 				return
+			start_endless()
+			return
 		else:
 			_confirm("replace", {"kind": "endless", "index": 0}, "chapters")
 			return
@@ -586,10 +598,25 @@ func _begin_tutorial() -> void:
 	game.training = true
 	game.calm = true
 	game.awaiting_start = false
-	if tutorial_step == 0 and game.tickets_for("cookie") == 0:
-		# practice order: untimed and never costs reputation
-		game.add_order("cookie", 40.0, true)
+	_seed_training_orders()
 	_sync_tutorial()
+
+
+## Keep matching practice orders in the queue for whichever lesson is active,
+## including when a tutorial step is restored without a run snapshot.
+func _seed_training_orders() -> void:
+	match tutorial_step:
+		0, 1:
+			if game.tickets_for("cookie") == 0:
+				game.add_order("cookie", 40.0, true)
+		2:
+			if game.tickets_for(game.craving) == 0:
+				game.add_order(game.craving, 40.0, true)
+		3:
+			var need := maxi(0, 5 - game.served - game.tickets.size())
+			for j in range(need):
+				var oid: String = game.craving if j % 2 == 0 else _training_other_recipe()
+				game.add_order(oid, 40.0, true)
 
 
 func _sync_tutorial() -> void:
@@ -644,13 +671,7 @@ func _set_tutorial_step(step: int) -> void:
 		sfx.play("buy")
 	# on-the-job training: keep matching practice orders in the queue so the
 	# next lesson can be practised straight away instead of waiting on RNG
-	if tutorial_step == 2 and game.tickets_for(game.craving) == 0:
-		game.add_order(game.craving, 40.0, true)
-	elif tutorial_step == 3:
-		var need := maxi(0, 5 - game.served - game.tickets.size())
-		for j in range(need):
-			var oid: String = game.craving if j % 2 == 0 else _training_other_recipe()
-			game.add_order(oid, 40.0, true)
+	_seed_training_orders()
 	_sync_tutorial()
 	_save_snapshot()
 
@@ -665,7 +686,7 @@ func _training_other_recipe() -> String:
 func _tutorial_event(ev: Dictionary) -> void:
 	match String(ev.type):
 		"queued":
-			if tutorial_step == 0:
+			if tutorial_step == 0 and String(ev.get("recipe", "")) == "cookie":
 				_set_tutorial_step(1)
 		"sale":
 			if tutorial_step == 1:
@@ -749,6 +770,8 @@ func _update_tips(delta: float) -> void:
 
 
 func _tip_def(id: String) -> Dictionary:
+	if id == "day":
+		id = "day2"
 	match id:
 		"expansion":
 			return {"text": "EXPANSION: coins buy oven slots, a faster mixer and shelf space", "target": Rect2(view.SHOP_RECT.position.x + 12, view.SHOP_RECT.position.y + 34, 304, 204)}
@@ -915,9 +938,9 @@ func _on_key(code: int, shift: bool = false) -> void:
 	match code:
 		KEY_ESCAPE:
 			_key_escape()
-		KEY_LEFT, KEY_UP:
+		KEY_LEFT, KEY_UP, KEY_A, KEY_W:
 			_move_focus(-1)
-		KEY_RIGHT, KEY_DOWN:
+		KEY_RIGHT, KEY_DOWN, KEY_D, KEY_S:
 			_move_focus(1)
 		KEY_TAB:
 			_move_focus(-1 if shift else 1)
@@ -1229,6 +1252,10 @@ func _reset_progress_pressed() -> void:
 		_saved_shop_version = game.shop_version
 		view.run_summary = {}
 		sfx.play("expire")
+		if return_screen == "pause":
+			# A reset from pause must not leave a live run with stale station
+			# capacity or allow it to recreate its snapshot on exit.
+			open_menu()
 		view.toast("Progress cleared — chapters, stars, shop and saves")
 	else:
 		reset_armed = 2.5
