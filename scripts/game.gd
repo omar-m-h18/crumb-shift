@@ -715,6 +715,30 @@ func uncovered_demand() -> Dictionary:
 	return out
 
 
+## Ticket IDs whose matching bread is already on the shelf or in production
+## (mixer, queue, tray, oven). Limited supply is claimed by the most urgent
+## ticket first — the same order the ORDERS rail displays — so one loaf never
+## marks two tickets as covered.
+func covered_ticket_ids() -> Dictionary:
+	var supply := {}
+	for rec in RECIPES:
+		if unlocked.has(rec.id):
+			supply[rec.id] = shelf_count(rec.id) + pipeline_count(rec.id)
+	var ordered: Array = tickets.duplicate()
+	ordered.sort_custom(func(a, b):
+		if float(a.patience) == float(b.patience):
+			return int(a.id) < int(b.id)
+		return float(a.patience) < float(b.patience))
+	var out := {}
+	for t in ordered:
+		var rid := String(t.recipe)
+		var left := int(supply.get(rid, 0))
+		if left > 0:
+			out[int(t.id)] = true
+			supply[rid] = left - 1
+	return out
+
+
 func cheapest_affordable_upgrade() -> Dictionary:
 	var best := {}
 	for kind in ["shelf", "mixer", "oven"]:

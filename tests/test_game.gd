@@ -50,6 +50,7 @@ func _initialize() -> void:
 	_test_carry_shop()
 	_test_advice_and_forecast()
 	_test_counters_and_training_orders()
+	_test_covered_ticket_ids()
 	print("RESULT: %s (%d failures)" % ["OK" if failures == 0 else "FAILED", failures])
 	quit(1 if failures > 0 else 0)
 
@@ -559,3 +560,28 @@ func _test_counters_and_training_orders() -> void:
 	check(g.day_seconds_left() > 0.0 and g.day_seconds_left() <= g.DAY_LENGTH, "day countdown stays within the day length")
 	g.day_time = g.DAY_LENGTH
 	check(is_zero_approx(g.day_seconds_left()), "day countdown reaches zero at day end")
+
+
+func _test_covered_ticket_ids() -> void:
+	print("[covered order tickets]")
+	var g = GameScript.new(123)
+	g.ticket_timer = 1e9
+	var relaxed_loaf: int = g.add_order("loaf", 24.0)
+	var urgent_loaf: int = g.add_order("loaf", 12.0)
+	var cookie: int = g.add_order("cookie", 18.0)
+	check(relaxed_loaf > 0 and urgent_loaf > 0 and cookie > 0, "adds three waiting tickets for coverage")
+	check(g.covered_ticket_ids().is_empty(), "no shelf stock or production covers nothing")
+	g.queue_recipe(0)
+	var cov: Dictionary = g.covered_ticket_ids()
+	check(cov.has(urgent_loaf) and not cov.has(relaxed_loaf) and not cov.has(cookie), "one loaf mixing covers only the most urgent loaf ticket")
+	g.shelf[0] = {"recipe": "cookie", "fresh": 20.0}
+	cov = g.covered_ticket_ids()
+	check(cov.has(cookie) and cov.has(urgent_loaf) and not cov.has(relaxed_loaf), "shelf stock covers its matching cookie ticket independently")
+	g.mix_queue.append("loaf")
+	cov = g.covered_ticket_ids()
+	check(cov.has(urgent_loaf) and cov.has(relaxed_loaf) and cov.has(cookie), "a second loaf in the queue covers the second loaf ticket")
+	g.shelf[0] = {"recipe": "loaf", "fresh": 20.0}
+	g.mix_queue.clear()
+	g.mix_active = ""
+	cov = g.covered_ticket_ids()
+	check(cov.has(urgent_loaf) and not cov.has(relaxed_loaf), "one loaf on the shelf still covers only one waiting loaf")

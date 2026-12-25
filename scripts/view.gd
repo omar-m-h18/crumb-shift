@@ -1014,7 +1014,7 @@ func _draw_help() -> void:
 	_text(p.position.x + 36, p.position.y + 70, "You run a one-room bakery. No people, no pets — just ovens, shelves and orders.", 11, muted)
 	var sections := [
 		["1 · Bake", "Click a recipe card (or press 1–5) to queue it on the mixer; the clock starts with your first bake. Dough moves by itself into a free oven slot, then onto the display shelf."],
-		["2 · Sell", "Orders appear on the left. If the matching bread is on the shelf it sells at once for coins. Bread left too long goes stale; an order that waits too long costs 1 reputation and its name is shown when it expires. Recipe cards show each recipe's demand vs stock (need / have)."],
+		["2 · Sell", "Orders appear on the left. If the matching bread is on the shelf it sells at once for coins. An order that glows with a ✓ is already covered by matching bread on the shelf or in the mixer, tray or oven; orders without one still need baking. Bread left too long goes stale; an order that waits too long costs 1 reputation and its name is shown when it expires. Recipe cards show each recipe's demand vs stock (need / have)."],
 		["3 · Chase the trend", "The top bar always shows a HOT recipe (pays ×1.6, ordered most) and a FADING one (pays ×0.8), plus a countdown to the next shift. Your NEXT STEP card (bottom-left) shows the best next move, marks its target card or upgrade row, and is clickable to bake or buy it."],
 		["4 · Grow", "Spend coins in EXPANSION — extra oven slots, a faster mixer, a bigger shelf — and on locked recipe cards. Your shop carries into the next chapter, so its coin goal and order flow both scale up with what you've built (the goal scale is shown above). Each chapter has a day limit too. Training is a separate practice shift: no clock or goal, practice coins don't carry over."],
 		["Keys", "1–5 bake · Q or the Undo button removes the last queued recipe · Space pause · F speed (remembered) · T dark mode · M mute or unmute · F11 fullscreen · Esc menu. Every menu works with arrows/Tab + Enter; What's New uses PageUp/PageDown or the mouse wheel. Your run autosaves when you pause, close the window or alt-tab."],
@@ -1196,23 +1196,40 @@ func _draw_tickets() -> void:
 			_text_c(TICKETS_RECT.get_center().x, ty + 182, "Orders arrive as the shop warms up.", 11, muted)
 		return
 	var sorted: Array = game.tickets.duplicate()
-	sorted.sort_custom(func(a, b): return a.patience < b.patience)
+	sorted.sort_custom(func(a, b):
+		if a.patience == b.patience:
+			return int(a.id) < int(b.id)
+		return a.patience < b.patience)
+	var covered: Dictionary = game.covered_ticket_ids()
 	var y := ty + 52.0
 	var shown := 0
 	for t in sorted:
 		if shown >= 6:
 			break
-		_draw_ticket(t, Rect2(tx + 10, y, TICKETS_RECT.size.x - 20, 58))
+		_draw_ticket(t, Rect2(tx + 10, y, TICKETS_RECT.size.x - 20, 58), covered.has(int(t.id)))
 		y += 64.0
 		shown += 1
 
 
-func _draw_ticket(t: Dictionary, r: Rect2) -> void:
+func _draw_ticket(t: Dictionary, r: Rect2, covered: bool = false) -> void:
 	var idx: int = game.recipe_index(t.recipe)
 	var rec = game.RECIPES[idx]
 	var practice := bool(t.get("practice", false))
 	var frac: float = clampf(float(t.patience) / float(t.patience_max), 0.0, 1.0)
-	if practice:
+	var glow := 0.85 if reduce_motion else 0.62 + 0.28 * sin(time * 4.2)
+	if covered:
+		# Soft sage halo + tinted ticket + check badge: shelf or production
+		# already covers this waiting order. Kept inside the 6px row gap.
+		draw_style_box(_sb(Color(sage, 0.16 + 0.16 * glow), 18), r.grow(3.0))
+		_panel(r, row_ok, 14, 4)
+		if practice:
+			_outline(r, Color(sage, 0.6), 14, 2)
+		elif frac < 0.25:
+			var pulse_u := 0.95 if reduce_motion else 0.55 + 0.35 * sin(time * 9.0)
+			_outline(r, Color(coral, pulse_u), 14, 2)
+		else:
+			_outline(r, Color(sage, 0.58 + 0.28 * glow), 14, 2)
+	elif practice:
 		_panel(r, card, 14, 4)
 		_outline(r, Color(sage, 0.6), 14, 2)
 	elif frac < 0.25:
@@ -1222,6 +1239,14 @@ func _draw_ticket(t: Dictionary, r: Rect2) -> void:
 		_panel(r, card, 14, 4)
 	draw_style_box(_sb(_tint(rec.color, 0.58), 12), Rect2(r.position.x + 8, r.position.y + 8, 44, 44))
 	_icon(idx, Vector2(r.position.x + 30, r.position.y + 30), 15)
+	if covered:
+		# Shape + colour (not colour alone): a check badge on the order icon.
+		var bp := Vector2(r.position.x + 47.0, r.position.y + 13.0)
+		draw_circle(bp, 10.2, row_ok)
+		draw_circle(bp, 8.4, sage)
+		draw_polyline(PackedVector2Array([
+			bp + Vector2(-3.6, 0.2), bp + Vector2(-1.0, 3.0), bp + Vector2(4.0, -3.0),
+		]), DARK_ON_ACCENT, 2.2, true)
 	_text(r.position.x + 62, r.position.y + 25, String(rec.name), 15, ink)
 	_text_r(r.end.x - 12, r.position.y + 26, "+%d" % int(t.payout), 16, gold_dark)
 	if practice:

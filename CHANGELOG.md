@@ -3,6 +3,14 @@
 All notable changes to Crumb Shift are listed here. The same entries appear in-game under
 **What's New** on the main menu, with category filters (All / QoL / UI / Performance / Fixes).
 
+## 0.6 — Dec 25, 2026 — Covered-order glow
+
+### UI
+- A waiting order glows green with a ✓ check badge when matching bread is already on the shelf or in the mixer, tray or oven — so covered and still-uncovered orders are visible at a glance.
+
+### QoL
+- Use the glow to see which orders your current bake is filling and stop over-baking an order you already covered.
+
 ## 0.5 — Dec 25, 2026 — Accessibility & attribution polish
 
 ### QoL

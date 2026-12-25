@@ -4,6 +4,16 @@ extends RefCounted
 
 const ENTRIES: Array = [
 	{
+		"version": "0.6",
+		"id": "2026-12-25-covered-glow",
+		"date": "Dec 25, 2026",
+		"title": "Covered-order glow",
+		"items": [
+			{"cat": "UI", "text": "A waiting order glows green with a ✓ check badge when matching bread is already on the shelf or in the mixer, tray or oven — so covered and still-uncovered orders are visible at a glance."},
+			{"cat": "QoL", "text": "Use the glow to see which orders your current bake is filling and stop over-baking an order you already covered."},
+		],
+	},
+	{
 		"version": "0.5",
 		"id": "2026-12-25-skill-polish",
 		"date": "Dec 25, 2026",

@@ -116,6 +116,7 @@ func _run() -> void:
 
 	scene._do_action("recipe", 1)
 	check(g.mix_active == "cookie", "clicking Cookie starts mixing it")
+	check(g.covered_ticket_ids().has(int(g.tickets[0].id)), "the practice order glows once its Cookie starts mixing")
 	check(scene.tutorial_step == 1, "training advances after the first queue")
 
 	# step 1: bake the Cookie for the waiting training order

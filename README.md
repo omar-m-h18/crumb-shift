@@ -53,7 +53,9 @@ starts from the fresh starter stall so scores stay comparable.
   its patience in seconds. Top-bar labels distinguish `COINS TO SPEND` (balance) from
   `GOAL PROGRESS … coins earned` (cumulative) and show `~N more to serve` for pace. Recipe
   cards show `need N · have M`; shelf and tray call out FULL / stale-soon stock; day and
-  trend shifts show numeric countdowns.
+  trend shifts show numeric countdowns. Waiting orders covered by matching bread on the
+  shelf or in the mixer, tray or oven glow with a ✓ check badge; uncovered orders stay
+  plain, so you can see what your current bake is filling before you over-bake.
 - **Ready to open** — a fresh chapter waits in the `Ready` state (banner + ORDERS hint) and
   starts its Day 1 clock and order arrivals only when you queue your first recipe.
 - **NEXT STEP coach** — a persistent card at the bottom-left of the run suggests one

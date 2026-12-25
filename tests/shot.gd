@@ -163,6 +163,36 @@ func _run() -> void:
 	scene.demo = false
 	await _grab("13_game_light_running")
 
+	# covered orders glow: two loaves waiting + one cookie; Loaf mixing, Cookie queued
+	scene.game.awaiting_start = false
+	scene.game.tickets.clear()
+	scene.game.ticket_timer = 1e9
+	scene.game.mix_queue.clear()
+	scene.game.mix_queue.append("cookie")
+	scene.game.tray.clear()
+	for i in range(scene.game.shelf.size()):
+		scene.game.shelf[i] = null
+	for i in range(scene.game.oven_slots.size()):
+		scene.game.oven_slots[i] = null
+	scene.game.mix_active = "loaf"
+	scene.game.mix_progress = 0.3
+	scene.game.add_order("loaf", 24.0)
+	scene.game.add_order("loaf", 12.0)
+	scene.game.add_order("cookie", 16.0)
+	scene.store.dark_mode = false
+	scene._apply_settings()
+	await _grab("26_covered_orders_light")
+	scene.store.dark_mode = true
+	scene._apply_settings()
+	await _grab("27_covered_orders_dark")
+	# covered + urgent: coral patience border stays visible with the glow and check
+	for t in scene.game.tickets:
+		if String(t.recipe) == "cookie":
+			t.patience = 3.0
+	scene.store.dark_mode = false
+	scene._apply_settings()
+	await _grab("28_covered_urgent_light")
+
 	# affordable expansion rows + decision cue (light)
 	scene.game.tickets.clear()
 	scene.game.mix_active = "loaf"
