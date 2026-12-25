@@ -35,6 +35,7 @@ func _run() -> void:
 
 	# ---- menu & navigation
 	check(scene.screen == "menu", "starts on the main menu")
+	check(scene.hud_static != null and scene.hud_static.static_pass and not scene.hud_static.visible, "cached static HUD layer exists and stays hidden behind menus")
 	check(String(scene.view._menu_primary().get("sub", "")).contains("guided tutorial"), "fresh shop menu advertises the guided tutorial")
 	check(store != null and scene.view.store == store, "store is wired into the view")
 	scene._do_action("chapters", null)
@@ -64,6 +65,8 @@ func _run() -> void:
 	# ---- start chapter 1 with fresh tutorial
 	scene._do_action("continue", null)
 	check(scene.screen == "game" and g.mode == "campaign" and g.chapter_index == 0, "Continue starts chapter 1")
+	check(scene.hud_static.visible and scene.hud_static.screen == "game", "starting a run shows the static HUD layer behind the live layer")
+	check(scene._screen_needs_redraw(), "live game screen requests continuous redraws")
 	check(g.target == 120 and g.day_limit == 5, "chapter 1 has the 120-coin / 5-day goal")
 	check(scene.tutorial_active and scene.tutorial_step == 0 and g.calm and g.training and not g.awaiting_start, "first run shows training step 0 and freezes the chapter world")
 	check(String(scene.view.tutorial.get("text", "")) == "First order: bake a Cookie", "training step 0 names the first action")
@@ -130,11 +133,17 @@ func _run() -> void:
 	var coach = scene.view.region_by_id("coach")
 	check(coach != null and String(coach.action) == "recipe", "NEXT STEP coach exposes a click action for its suggested bake")
 	if coach != null:
+		check(scene.view.next_recipe_idx() == int(coach.arg), "decision cue targets the same recipe the coach suggests")
 		scene._do_action(String(coach.action), coach.arg)
 		check(g.mix_active != "" or not g.mix_queue.is_empty(), "clicking the coach card queues the suggested recipe")
 		check(not g.awaiting_start, "first queued recipe opens the shift and starts the clock")
 		g.mix_active = ""
 		g.mix_queue.clear()
+	g.coins = 25
+	g.mix_active = "loaf"
+	check(scene.view.next_upgrade_kind() == "shelf", "affordable upgrade row is identified for the decision cue")
+	g.mix_active = ""
+	g.coins = 0
 
 	# ---- pause, speed, undo
 	scene._on_key(KEY_ESCAPE)
@@ -244,6 +253,7 @@ func _run() -> void:
 	check(store.shop.oven_level == 0 and store.shop.unlocked.size() == 2 and scene.view.run_summary.is_empty(), "reset clears the carried shop and the saved run")
 	scene._do_action("back", null)
 	check(scene.screen == "menu", "back to menu after reset")
+	check(not scene.hud_static.visible, "static HUD layer hides again on the menu")
 
 	# ---- endless run
 	store.unlocked_chapter = 5

@@ -76,13 +76,21 @@ var run_summary: Dictionary = {}
 var confirm_info: Dictionary = {}
 var tip: Dictionary = {}
 var _font: Font
+var static_pass := false  # cached game chrome layer behind the live HUD
 var _sb_cache: Dictionary = {}
+var _tl_cache: Dictionary = {}
+var _wrap_cache: Dictionary = {}
+var _advice: Dictionary = {}
+var _next_recipe := -1
+var _next_upgrade := ""
 var _vrng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	_vrng.randomize()
+	if static_pass:
+		set_process(false)
 	apply_theme(false, false)
 
 
@@ -182,6 +190,13 @@ func _process(delta: float) -> void:
 func toast(msg: String) -> void:
 	toast_msg = msg
 	toast_t = 0.0
+
+
+## True while a timed visual effect still needs repaints on otherwise static screens.
+func has_transient_fx() -> bool:
+	if not banner.is_empty() or not tip.is_empty() or not popups.is_empty():
+		return true
+	return toast_msg != "" and toast_t < 2.45
 
 
 func on_event(ev: Dictionary) -> void:
@@ -312,7 +327,7 @@ func _panel(rect: Rect2, bgc: Color = Color(0, 0, 0, 0), radius: int = 16, shado
 
 
 func _outline(rect: Rect2, color: Color, radius: int, width: int = 2) -> void:
-	draw_style_box(_make_sb(Color(0, 0, 0, 0), radius, 0, width, color), rect)
+	draw_style_box(_sb(Color(0, 0, 0, 0), radius, 0, width, color), rect)
 
 
 ## Recipe-tinted background that respects the active theme.
@@ -322,20 +337,37 @@ func _tint(c: Color, amt: float) -> Color:
 	return c.lightened(amt)
 
 
+## Cache shaped text lines. Re-shaping every label every frame was the biggest
+## cost in the live HUD redraw; TextLine caches shaping and glyph layout.
+func _tl(text: String, size: int) -> TextLine:
+	var key := "%d|%s" % [size, text]
+	var tl: TextLine = _tl_cache.get(key)
+	if tl == null:
+		if _tl_cache.size() > 3000:
+			_tl_cache.clear()
+		tl = TextLine.new()
+		tl.add_string(text, _font, size)
+		_tl_cache[key] = tl
+	return tl
+
+
 func _tw(text: String, size: int) -> float:
-	return _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	return _tl(text, size).get_line_width()
 
 
 func _text(x: float, baseline_y: float, text: String, size: int = 14, color: Color = Color(0, 0, 0, 0)) -> void:
-	draw_string(_font, Vector2(x, baseline_y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, ink if color.a == 0.0 else color)
+	var tl := _tl(text, size)
+	tl.draw(get_canvas_item(), Vector2(x, baseline_y - tl.get_line_ascent()), ink if color.a == 0.0 else color)
 
 
 func _text_c(cx: float, baseline_y: float, text: String, size: int = 14, color: Color = Color(0, 0, 0, 0)) -> void:
-	draw_string(_font, Vector2(cx - _tw(text, size) * 0.5, baseline_y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, ink if color.a == 0.0 else color)
+	var tl := _tl(text, size)
+	tl.draw(get_canvas_item(), Vector2(cx - tl.get_line_width() * 0.5, baseline_y - tl.get_line_ascent()), ink if color.a == 0.0 else color)
 
 
 func _text_r(right_x: float, baseline_y: float, text: String, size: int = 14, color: Color = Color(0, 0, 0, 0)) -> void:
-	draw_string(_font, Vector2(right_x - _tw(text, size), baseline_y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, ink if color.a == 0.0 else color)
+	var tl := _tl(text, size)
+	tl.draw(get_canvas_item(), Vector2(right_x - tl.get_line_width(), baseline_y - tl.get_line_ascent()), ink if color.a == 0.0 else color)
 
 
 func _bar(rect: Rect2, frac: float, fill: Color, bgc: Color) -> void:
@@ -352,6 +384,10 @@ func _hovered(rect: Rect2) -> bool:
 
 
 func _wrap(text: String, size: int, max_w: float) -> Array:
+	var key := "%d|%.1f|%s" % [size, max_w, text]
+	var hit = _wrap_cache.get(key)
+	if hit != null:
+		return hit
 	var lines: Array = []
 	var cur := ""
 	for word in text.split(" "):
@@ -363,6 +399,9 @@ func _wrap(text: String, size: int, max_w: float) -> Array:
 			cur = word
 	if cur != "":
 		lines.append(cur)
+	if _wrap_cache.size() > 400:
+		_wrap_cache.clear()
+	_wrap_cache[key] = lines
 	return lines
 
 
@@ -417,35 +456,47 @@ func _back_button() -> void:
 
 # ---- main draw ------------------------------------------------------------
 
+func _draw_backdrop() -> void:
+	draw_rect(Rect2(0, 0, W, H), bg)
+	draw_circle(Vector2(1100, 640), 190, soft_circle)
+	draw_circle(Vector2(20, 20), 130, Color(soft_circle, soft_circle.a * 0.8))
+
+
 func _draw() -> void:
+	if static_pass:
+		_draw_backdrop()
+		_draw_game()
+		return
 	regions.clear()
 	nav_ids.clear()
 	if game == null:
 		return
-	draw_rect(Rect2(0, 0, W, H), bg)
-	draw_circle(Vector2(1100, 640), 190, soft_circle)
-	draw_circle(Vector2(20, 20), 130, Color(soft_circle, soft_circle.a * 0.8))
-	match screen:
-		"menu":
-			_draw_menu()
-		"chapters":
-			_draw_chapters()
-		"settings":
-			_draw_settings()
-		"help":
-			_draw_help()
-		"confirm":
-			_draw_game()
+	if screen in ["menu", "chapters", "settings", "help"]:
+		_draw_backdrop()
+		match screen:
+			"menu":
+				_draw_menu()
+			"chapters":
+				_draw_chapters()
+			"settings":
+				_draw_settings()
+			"help":
+				_draw_help()
+	else:
+		# The static HUD layer sits behind this view and already holds the backdrop,
+		# panel frames, static labels and card bases. Draw only live values here.
+		_advice = game.advice()
+		_refresh_next_cues()
+		_draw_game()
+		if screen == "confirm":
 			_draw_confirm()
-		_:
-			_draw_game()
-			if screen == "pause":
-				_draw_pause()
-			elif screen == "result":
-				_draw_result()
-			if screen == "game":
-				_draw_tutorial()
-				_draw_tip()
+		elif screen == "pause":
+			_draw_pause()
+		elif screen == "result":
+			_draw_result()
+		if screen == "game":
+			_draw_tutorial()
+			_draw_tip()
 	_draw_toast()
 	for r in regions:
 		nav_ids.append(String(r.get("id", "")))
@@ -787,7 +838,7 @@ func _draw_help() -> void:
 	var sections := [
 		["1 · Bake", "Click a recipe card (or press 1–5) to queue it on the mixer; the clock starts with your first bake. Dough moves by itself into a free oven slot, then onto the display shelf."],
 		["2 · Sell", "Orders appear on the left. If the matching bread is on the shelf it sells at once for coins. Bread left too long goes stale; an order that waits too long costs 1 reputation and its name is shown when it expires. Recipe cards show each recipe's demand vs stock (need / have)."],
-		["3 · Chase the trend", "The top bar always shows a HOT recipe (pays ×1.6, ordered most) and a FADING one (pays ×0.8), plus a countdown to the next shift. Your NEXT STEP card (bottom-left) suggests the best next move."],
+		["3 · Chase the trend", "The top bar always shows a HOT recipe (pays ×1.6, ordered most) and a FADING one (pays ×0.8), plus a countdown to the next shift. Your NEXT STEP card (bottom-left) shows the best next move, marks its target card or upgrade row, and is clickable to bake or buy it."],
 		["4 · Grow", "Spend coins in EXPANSION — extra oven slots, a faster mixer, a bigger shelf — and on locked recipe cards. Your shop carries into the next chapter, so its coin goal and order flow both scale up with what you've built (the goal scale is shown above). Each chapter has a day limit too. Training is a separate practice shift: no clock or goal, practice coins don't carry over."],
 		["Keys", "1–5 bake · Q or the Undo button removes the last queued recipe · Space pause · F speed (remembered) · T dark mode · F11 fullscreen · Esc menu. Every menu works with arrows/Tab + Enter, and your run autosaves when you pause, close the window or alt-tab."],
 	]
@@ -814,6 +865,9 @@ func _draw_game() -> void:
 	_draw_recipes()
 	_draw_shelf()
 	_draw_shop()
+	if static_pass:
+		_draw_coach()
+		return
 	_draw_popups()
 	_draw_banner()
 	_draw_coach()
@@ -822,13 +876,28 @@ func _draw_game() -> void:
 func _draw_top() -> void:
 	var clickable := screen == "game"
 	var is_training := not tutorial.is_empty()
-	_panel(TOP_RECT, card, 18, 8)
-	# coins (practice coins are separate and reset when the real shift opens)
-	_coin(Vector2(42, 42), 12)
-	_text(62, 31, "PRACTICE COINS" if is_training else "COINS TO SPEND", 9, muted)
+	var pr := Rect2(686, 21, 28, 30)
+	var sr := Rect2(720, 21, 46, 30)
+	if static_pass:
+		_panel(TOP_RECT, card, 18, 8)
+		_coin(Vector2(42, 42), 12)
+		if tutorial.is_empty():
+			_text(62, 31, "COINS TO SPEND", 9, muted)
+			_text(296, 31, "DAY", 9, muted)
+			if game.mode == "campaign" and game.target > 0:
+				_text(432, 31, "GOAL PROGRESS", 9, muted)
+			else:
+				_text(432, 31, "ENDLESS MODE", 9, muted)
+		_text(150, 31, "REPUTATION", 9, muted)
+		draw_style_box(_sb(card_alt, 8), pr)
+		draw_style_box(_sb(card_alt, 8), sr)
+		draw_rect(Rect2(pr.position.x + 9, pr.position.y + 9, 3.5, 12), ink)
+		draw_rect(Rect2(pr.position.x + 15.5, pr.position.y + 9, 3.5, 12), ink)
+		return
+	if is_training:
+		_text(62, 31, "PRACTICE COINS", 9, muted)
 	_text(62, 54, str(game.coins), 22, ink)
-	# reputation
-	_text(150, 31, "REPUTATION", 9, muted)
+	# reputation dots
 	for i in range(game.MAX_REP):
 		var c := Vector2(158 + i * 20, 47)
 		if i < game.rep:
@@ -846,7 +915,6 @@ func _draw_top() -> void:
 		_text(432, 31, "PRACTICE SHIFT", 9, muted)
 		_text(432, 54, "No clock, no goal — just practice", 13, ink)
 	else:
-		_text(296, 31, "DAY", 9, muted)
 		var day_txt := str(game.day)
 		if game.mode == "campaign" and game.day_limit > 0:
 			day_txt = "%d/%d" % [game.day, game.day_limit]
@@ -857,7 +925,6 @@ func _draw_top() -> void:
 			var proj: Dictionary = game.goal_projection()
 			var state := String(proj.get("state", "behind"))
 			var to_goal: int = int(proj.get("orders_to_goal", 0))
-			_text(432, 31, "GOAL PROGRESS", 9, muted)
 			var pace_txt := ""
 			var pace_col := muted
 			match state:
@@ -876,18 +943,11 @@ func _draw_top() -> void:
 			_text(432, 54, "%d / %d coins earned" % [game.total_earned, game.target], 17, ink)
 			_bar(Rect2(432, 59, 244, 5), game.goal_progress(), sage if state != "behind" else coral, bar_bg)
 		else:
-			_text(432, 31, "ENDLESS MODE", 9, muted)
 			_text(432, 54, "%d coins earned" % game.total_earned, 17, ink)
 			if store != null and store.endless_best > 0:
 				_text_r(672, 54, "best %d" % store.endless_best, 11, muted)
 
-	# pause + speed buttons
-	var pr := Rect2(686, 21, 28, 30)
-	var sr := Rect2(720, 21, 46, 30)
-	draw_style_box(_sb(card_alt, 8), pr)
-	draw_style_box(_sb(card_alt, 8), sr)
-	draw_rect(Rect2(pr.position.x + 9, pr.position.y + 9, 3.5, 12), ink)
-	draw_rect(Rect2(pr.position.x + 15.5, pr.position.y + 9, 3.5, 12), ink)
+	# pause + speed buttons (static layer holds the faces; this draws values & hover)
 	_text_c(sr.get_center().x, sr.get_center().y + 4, ["1×", "2×", "3×"][clampi(speed_idx, 0, 2)], 12, sage_dark if speed_idx > 0 else ink)
 	if clickable:
 		if _hovered(pr):
@@ -926,10 +986,12 @@ func _draw_top() -> void:
 
 
 func _draw_tickets() -> void:
-	_panel(TICKETS_RECT, card, 18, 6)
 	var tx := TICKETS_RECT.position.x
 	var ty := TICKETS_RECT.position.y
-	_text(tx + 16, ty + 23, "ORDERS", 11, muted)
+	if static_pass:
+		_panel(TICKETS_RECT, card, 18, 6)
+		_text(tx + 16, ty + 23, "ORDERS", 11, muted)
+		return
 	_text_r(TICKETS_RECT.end.x - 16, ty + 23, "Served today: %d  ·  Total: %d" % [game.served_today, game.served], 10, ink)
 	var today_left: int = game.orders_remaining_today()
 	var line2 := ""
@@ -977,7 +1039,7 @@ func _draw_ticket(t: Dictionary, r: Rect2) -> void:
 		_outline(r, Color(sage, 0.6), 14, 2)
 	elif frac < 0.25:
 		var pulse := 0.95 if reduce_motion else 0.55 + 0.35 * sin(time * 9.0)
-		draw_style_box(_make_sb(card, 14, 4, 2, Color(coral, pulse)), r)
+		draw_style_box(_sb(card, 14, 4, 2, Color(coral, pulse)), r)
 	else:
 		_panel(r, card, 14, 4)
 	draw_style_box(_sb(_tint(rec.color, 0.58), 12), Rect2(r.position.x + 8, r.position.y + 8, 44, 44))
@@ -1005,21 +1067,25 @@ func _draw_ticket(t: Dictionary, r: Rect2) -> void:
 func _draw_mixer() -> void:
 	var x := MIXER_RECT.position.x
 	var y := MIXER_RECT.position.y
-	_panel(MIXER_RECT, card, 16, 6)
-	_text(x + 16, y + 24, "MIXER", 11, muted)
-	if game.mixer_level > 0:
-		_text_r(MIXER_RECT.end.x - 16, y + 24, "×%.1f" % game.mix_speed(), 11, sage_dark)
 	var bc := Vector2(x + 52, y + 84)
-	draw_circle(bc, 32, card_deep)
-	draw_arc(bc, 32, 0.0, TAU, 32, line, 3.0, true)
+	if static_pass:
+		_panel(MIXER_RECT, card, 16, 6)
+		_text(x + 16, y + 24, "MIXER", 11, muted)
+		if game.mixer_level > 0:
+			_text_r(MIXER_RECT.end.x - 16, y + 24, "×%.1f" % game.mix_speed(), 11, sage_dark)
+		draw_circle(bc, 32, card_deep)
+		draw_arc(bc, 32, 0.0, TAU, 32, line, 3.0, true)
+		draw_circle(bc, 18, bar_bg)
+		_text(x + 16, y + 142, "NEXT", 9, muted)
+		for i in range(game.MIX_QUEUE_CAP):
+			draw_style_box(_sb(card_deep, 8), Rect2(x + 56 + i * 30, y + 126, 24, 24))
+		return
 	if game.mix_active != "":
 		var aidx: int = game.recipe_index(game.mix_active)
 		draw_circle(bc, 24, _tint(game.RECIPES[aidx].color, 0.15))
 		var ang := 0.0 if reduce_motion else time * 5.0
 		draw_line(bc + Vector2(0, -18).rotated(ang), bc + Vector2(0, 14).rotated(ang), Color(ink, 0.55), 3.0, true)
 		draw_circle(bc, 5, card)
-	else:
-		draw_circle(bc, 18, bar_bg)
 	var rx := x + 96.0
 	if game.mix_active != "":
 		var aidx2: int = game.recipe_index(game.mix_active)
@@ -1038,15 +1104,11 @@ func _draw_mixer() -> void:
 			_text(rx, y + 70, "Idle", 14, muted)
 			_text(rx, y + 88, "click a recipe", 10, muted)
 		_bar(Rect2(rx, y + 98, 126, 10), 0.0, sage, bar_bg)
-	_text(x + 16, y + 142, "NEXT", 9, muted)
-	for i in range(game.MIX_QUEUE_CAP):
+	for i in range(game.mix_queue.size()):
 		var cr := Rect2(x + 56 + i * 30, y + 126, 24, 24)
-		if i < game.mix_queue.size():
-			var qidx: int = game.recipe_index(game.mix_queue[i])
-			draw_style_box(_sb(_tint(game.RECIPES[qidx].color, 0.45), 8), cr)
-			_icon(qidx, cr.get_center(), 8)
-		else:
-			draw_style_box(_sb(card_deep, 8), cr)
+		var qidx: int = game.recipe_index(game.mix_queue[i])
+		draw_style_box(_sb(_tint(game.RECIPES[qidx].color, 0.45), 8), cr)
+		_icon(qidx, cr.get_center(), 8)
 	var can_undo: bool = game.mix_active != "" or not game.mix_queue.is_empty()
 	var ur := Rect2(x + 177, y + 126, 48, 24)
 	draw_style_box(_sb(card_deep if can_undo else card_alt, 8), ur)
@@ -1060,55 +1122,64 @@ func _draw_mixer() -> void:
 func _draw_tray() -> void:
 	var x := TRAY_RECT.position.x
 	var y := TRAY_RECT.position.y
-	_panel(TRAY_RECT, card, 16, 6)
-	_text(x + 16, y + 24, "DOUGH TRAY", 11, muted)
+	if static_pass:
+		_panel(TRAY_RECT, card, 16, 6)
+		_text(x + 16, y + 24, "DOUGH TRAY", 11, muted)
+		for i in range(game.TRAY_CAP):
+			var col := i % 2
+			var row := i / 2
+			draw_style_box(_sb(empty_slot, 12), Rect2(x + 16 + col * 104, y + 38 + row * 52, 96, 44))
+		_text_c(TRAY_RECT.get_center().x, y + 160, "Dough waits for a free oven slot.", 10, muted)
+		return
 	var tray_full: bool = game.tray.size() >= game.TRAY_CAP
 	var tray_head := "%d / %d" % [game.tray.size(), game.TRAY_CAP]
 	if tray_full:
 		tray_head += " · FULL"
 	_text_r(TRAY_RECT.end.x - 16, y + 24, tray_head, 11, coral_dark if tray_full else muted)
-	for i in range(game.TRAY_CAP):
+	for i in range(game.tray.size()):
 		var col := i % 2
 		var row := i / 2
 		var sr := Rect2(x + 16 + col * 104, y + 38 + row * 52, 96, 44)
-		if i < game.tray.size():
-			var idx: int = game.recipe_index(game.tray[i])
-			draw_style_box(_sb(_tint(game.RECIPES[idx].color, 0.62), 12), sr)
-			_icon(idx, Vector2(sr.position.x + 24, sr.position.y + 22), 13)
-			_text(sr.position.x + 44, sr.position.y + 27, String(game.RECIPES[idx].name), 11, ink)
-		else:
-			draw_style_box(_sb(empty_slot, 12), sr)
-	_text_c(TRAY_RECT.get_center().x, y + 160, "Dough waits for a free oven slot.", 10, muted)
+		var idx: int = game.recipe_index(game.tray[i])
+		draw_style_box(_sb(_tint(game.RECIPES[idx].color, 0.62), 12), sr)
+		_icon(idx, Vector2(sr.position.x + 24, sr.position.y + 22), 13)
+		_text(sr.position.x + 44, sr.position.y + 27, String(game.RECIPES[idx].name), 11, ink)
 
 
 func _draw_oven() -> void:
 	var x := OVEN_RECT.position.x
 	var y := OVEN_RECT.position.y
-	_panel(OVEN_RECT, card, 16, 6)
-	_text(x + 16, y + 24, "OVEN", 11, muted)
-	_text_r(OVEN_RECT.end.x - 16, y + 24, "%d / %d slots" % [game.oven_slots.size(), 6], 11, muted)
 	var sw := (OVEN_RECT.size.x - 28.0 - 16.0) / 3.0
+	if static_pass:
+		_panel(OVEN_RECT, card, 16, 6)
+		_text(x + 16, y + 24, "OVEN", 11, muted)
+		_text_r(OVEN_RECT.end.x - 16, y + 24, "%d / %d slots" % [game.oven_slots.size(), 6], 11, muted)
+		for i in range(game.oven_slots.size()):
+			var col := i % 3
+			var row := i / 3
+			var sr := Rect2(x + 14 + col * (sw + 8.0), y + 38 + row * 68.0, sw, 60.0)
+			draw_style_box(_sb(empty_slot, 12), sr)
+			_text_c(sr.get_center().x, sr.get_center().y + 4, "empty", 10, muted)
+		return
 	for i in range(game.oven_slots.size()):
+		var slot = game.oven_slots[i]
+		if slot == null:
+			continue
 		var col := i % 3
 		var row := i / 3
 		var sr := Rect2(x + 14 + col * (sw + 8.0), y + 38 + row * 68.0, sw, 60.0)
-		var slot = game.oven_slots[i]
-		if slot == null:
-			draw_style_box(_sb(empty_slot, 12), sr)
-			_text_c(sr.get_center().x, sr.get_center().y + 4, "empty", 10, muted)
+		var idx: int = game.recipe_index(slot.recipe)
+		var rec = game.RECIPES[idx]
+		if slot.done:
+			draw_style_box(_sb(ready_bg, 12, 0, 2, gold), sr)
+			_icon(idx, Vector2(sr.position.x + 26, sr.position.y + 30), 15)
+			_text(sr.position.x + 48, sr.position.y + 25, String(rec.name), 12, ink)
+			_text(sr.position.x + 48, sr.position.y + 42, "READY", 9, gold_dark)
 		else:
-			var idx: int = game.recipe_index(slot.recipe)
-			var rec = game.RECIPES[idx]
-			if slot.done:
-				draw_style_box(_make_sb(ready_bg, 12, 0, 2, gold), sr)
-				_icon(idx, Vector2(sr.position.x + 26, sr.position.y + 30), 15)
-				_text(sr.position.x + 48, sr.position.y + 25, String(rec.name), 12, ink)
-				_text(sr.position.x + 48, sr.position.y + 42, "READY", 9, gold_dark)
-			else:
-				draw_style_box(_sb(slot_mix, 12), sr)
-				_icon(idx, Vector2(sr.position.x + 26, sr.position.y + 30), 15)
-				_text(sr.position.x + 48, sr.position.y + 24, String(rec.name), 12, ink)
-				_bar(Rect2(sr.position.x + 48, sr.position.y + 36, sr.size.x - 60, 7), float(slot.progress) / float(rec.bake), coral, slot_bar_bg)
+			draw_style_box(_sb(slot_mix, 12), sr)
+			_icon(idx, Vector2(sr.position.x + 26, sr.position.y + 30), 15)
+			_text(sr.position.x + 48, sr.position.y + 24, String(rec.name), 12, ink)
+			_bar(Rect2(sr.position.x + 48, sr.position.y + 36, sr.size.x - 60, 7), float(slot.progress) / float(rec.bake), coral, slot_bar_bg)
 
 
 func _pending_count(id: String) -> int:
@@ -1135,32 +1206,31 @@ func _draw_recipes() -> void:
 			_draw_recipe_card(i, r)
 		else:
 			_draw_locked_card(i, r)
-		if clickable:
+		if clickable and not static_pass:
 			regions.append({"action": "recipe", "arg": i, "rect": r, "id": "recipe:%d" % i})
 
 
 func _draw_recipe_card(i: int, r: Rect2) -> void:
 	var rec = game.RECIPES[i]
-	var hovered := _hovered(r) and screen == "game"
-	_panel(r, card, 16, 5)
-	if hovered:
-		_outline(r, coral, 16, 2)
-	draw_style_box(_sb(card_alt, 6), Rect2(r.position.x + 8, r.position.y + 8, 18, 18))
-	_text_c(r.position.x + 17, r.position.y + 21, str(i + 1), 10, muted)
+	if static_pass:
+		_panel(r, card, 16, 5)
+		draw_style_box(_sb(card_alt, 6), Rect2(r.position.x + 8, r.position.y + 8, 18, 18))
+		_text_c(r.position.x + 17, r.position.y + 21, str(i + 1), 10, muted)
+		_icon(i, Vector2(r.get_center().x, r.position.y + 60), 24)
+		_text_c(r.get_center().x, r.position.y + 106, String(rec.name), 12, ink)
+		_text_c(r.get_center().x, r.position.y + 126, "%d coins" % int(rec.price), 11, gold_dark)
+		return
 	if rec.id == game.craving:
 		draw_style_box(_sb(coral, 8), Rect2(r.end.x - 44, r.position.y + 8, 36, 17))
 		_text_c(r.end.x - 26, r.position.y + 20, "HOT", 8, DARK_ON_ACCENT)
 	elif rec.id == game.faded:
 		draw_style_box(_sb(card_deep, 8), Rect2(r.end.x - 46, r.position.y + 8, 38, 17))
 		_text_c(r.end.x - 27, r.position.y + 20, "FADE", 8, muted)
-	_icon(i, Vector2(r.get_center().x, r.position.y + 60), 24)
 	var pending := _pending_count(rec.id)
 	if pending > 0:
 		var bc := Vector2(r.get_center().x + 22, r.position.y + 46)
 		draw_circle(bc, 10, coral)
 		_text_c(bc.x, bc.y + 4, "×%d" % pending, 10, DARK_ON_ACCENT)
-	_text_c(r.get_center().x, r.position.y + 106, String(rec.name), 12, ink)
-	_text_c(r.get_center().x, r.position.y + 126, "%d coins" % int(rec.price), 11, gold_dark)
 	# demand vs stock: how many orders want this recipe and how many we have (shelf + in production)
 	var waiting: int = game.tickets_for(rec.id)
 	var stock: int = game.shelf_count(rec.id)
@@ -1173,29 +1243,46 @@ func _draw_recipe_card(i: int, r: Rect2) -> void:
 		_text_c(r.get_center().x, r.position.y + 143, "shelf %d" % stock, 9, sage_dark)
 	elif making > 0:
 		_text_c(r.get_center().x, r.position.y + 143, "making %d" % making, 9, muted)
+	if _next_recipe == i:
+		var col := _advice_color(String(_advice.get("kind", "ok")))
+		_outline(r, col, 16, 3)
+		var cx := r.get_center().x
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(cx - 7.0, r.position.y - 12.0), Vector2(cx + 7.0, r.position.y - 12.0), Vector2(cx, r.position.y - 3.0),
+		]), col)
+	elif _hovered(r) and screen == "game":
+		_outline(r, coral, 16, 2)
 
 
 func _draw_locked_card(i: int, r: Rect2) -> void:
 	var rec = game.RECIPES[i]
 	var affordable: bool = game.coins >= int(rec.cost)
-	draw_style_box(_sb(card_alt, 16, 5), r)
-	if _hovered(r) and affordable and screen == "game":
-		_outline(r, gold, 16, 2)
-	draw_style_box(_sb(card_deep, 6), Rect2(r.position.x + 8, r.position.y + 8, 18, 18))
-	_text_c(r.position.x + 17, r.position.y + 21, str(i + 1), 10, muted)
-	_icon(i, Vector2(r.get_center().x, r.position.y + 58), 24, 0.28)
-	_lock(Vector2(r.get_center().x, r.position.y + 58), 17.0, LOCK_SHADE if not dark else muted)
-	_text_c(r.get_center().x, r.position.y + 100, String(rec.name), 11, muted)
+	if static_pass:
+		draw_style_box(_sb(card_alt, 16, 5), r)
+		draw_style_box(_sb(card_deep, 6), Rect2(r.position.x + 8, r.position.y + 8, 18, 18))
+		_text_c(r.position.x + 17, r.position.y + 21, str(i + 1), 10, muted)
+		_icon(i, Vector2(r.get_center().x, r.position.y + 58), 24, 0.28)
+		_lock(Vector2(r.get_center().x, r.position.y + 58), 17.0, LOCK_SHADE if not dark else muted)
+		_text_c(r.get_center().x, r.position.y + 100, String(rec.name), 11, muted)
+		return
 	var pill := Rect2(r.position.x + 10, r.position.y + 112, r.size.x - 20, 26)
 	draw_style_box(_sb(gold_soft if affordable else card_deep, 13), pill)
 	_text_c(r.get_center().x, r.position.y + 129, "Unlock %d" % int(rec.cost), 10, gold_dark if affordable else muted)
+	if _hovered(r) and affordable and screen == "game":
+		_outline(r, gold, 16, 2)
 
 
 func _draw_shelf() -> void:
 	var x := SHELF_RECT.position.x
 	var y := SHELF_RECT.position.y
-	_panel(SHELF_RECT, card, 16, 6)
-	_text(x + 16, y + 24, "DISPLAY SHELF", 11, muted)
+	if static_pass:
+		_panel(SHELF_RECT, card, 16, 6)
+		_text(x + 16, y + 24, "DISPLAY SHELF", 11, muted)
+		for i in range(game.shelf.size()):
+			var col := i % 2
+			var row := i / 2
+			draw_style_box(_sb(empty_slot, 10), Rect2(x + 14 + col * 154.0, y + 38 + row * 40.0, 146.0, 34.0))
+		return
 	var used := 0
 	for it in game.shelf:
 		if it != null:
@@ -1211,33 +1298,28 @@ func _draw_shelf() -> void:
 		shelf_col = coral_dark
 	_text_r(SHELF_RECT.end.x - 16, y + 24, shelf_head, 11, shelf_col)
 	for i in range(game.shelf.size()):
+		var it = game.shelf[i]
+		if it == null:
+			continue
 		var col := i % 2
 		var row := i / 2
 		var sr := Rect2(x + 14 + col * 154.0, y + 38 + row * 40.0, 146.0, 34.0)
-		var it = game.shelf[i]
-		if it == null:
-			draw_style_box(_sb(empty_slot, 10), sr)
-		else:
-			var idx: int = game.recipe_index(it.recipe)
-			draw_style_box(_sb(_tint(game.RECIPES[idx].color, 0.62), 10), sr)
-			_icon(idx, Vector2(sr.position.x + 20, sr.position.y + 17), 11)
-			_text(sr.position.x + 38, sr.position.y + 15, String(game.RECIPES[idx].name), 11, ink)
-			var frac: float = clampf(float(it.fresh) / game.FRESH_MAX, 0.0, 1.0)
-			var fcol := sage
-			if frac < 0.5:
-				fcol = gold
-			if frac < 0.25:
-				fcol = coral
-			_bar(Rect2(sr.position.x + 38, sr.position.y + 21, 100, 5), frac, fcol, bar_bg)
+		var idx: int = game.recipe_index(it.recipe)
+		draw_style_box(_sb(_tint(game.RECIPES[idx].color, 0.62), 10), sr)
+		_icon(idx, Vector2(sr.position.x + 20, sr.position.y + 17), 11)
+		_text(sr.position.x + 38, sr.position.y + 15, String(game.RECIPES[idx].name), 11, ink)
+		var frac: float = clampf(float(it.fresh) / game.FRESH_MAX, 0.0, 1.0)
+		var fcol := sage
+		if frac < 0.5:
+			fcol = gold
+		if frac < 0.25:
+			fcol = coral
+		_bar(Rect2(sr.position.x + 38, sr.position.y + 21, 100, 5), frac, fcol, bar_bg)
 
 
 func _draw_shop() -> void:
 	var x := SHOP_RECT.position.x
 	var y := SHOP_RECT.position.y
-	_panel(SHOP_RECT, card, 16, 6)
-	_text(x + 16, y + 24, "EXPANSION", 11, muted)
-	if game.mode == "campaign" and tutorial.is_empty():
-		_text_r(SHOP_RECT.end.x - 16, y + 24, "goal scale ×%.2f" % game.goal_scale(), 9, muted)
 	var oc: int = game.oven_cost()
 	var osub := "Baking slots %d → %d" % [game.oven_slots.size(), game.oven_slots.size() + 1]
 	if oc < 0:
@@ -1250,24 +1332,39 @@ func _draw_shop() -> void:
 	var ssub := "Display slots %d → %d" % [game.shelf.size(), game.shelf.size() + 2]
 	if sc < 0:
 		ssub = "Max shelf built"
+	if static_pass:
+		_panel(SHOP_RECT, card, 16, 6)
+		_text(x + 16, y + 24, "EXPANSION", 11, muted)
+		_draw_shop_row(0, "oven", "Extra oven slot", osub, oc, Rect2(x + 14, y + 36, 300, 60))
+		_draw_shop_row(1, "mixer", "Faster mixer", msub, mc, Rect2(x + 14, y + 104, 300, 60))
+		_draw_shop_row(2, "shelf", "Bigger shelf", ssub, sc, Rect2(x + 14, y + 172, 300, 60))
+		_text_c(SHOP_RECT.get_center().x, y + 260, "Click a locked recipe card to unlock it.", 10, muted)
+		return
+	if game.mode == "campaign" and tutorial.is_empty():
+		_text_r(SHOP_RECT.end.x - 16, y + 24, "goal scale ×%.2f" % game.goal_scale(), 9, muted)
 	_draw_shop_row(0, "oven", "Extra oven slot", osub, oc, Rect2(x + 14, y + 36, 300, 60))
 	_draw_shop_row(1, "mixer", "Faster mixer", msub, mc, Rect2(x + 14, y + 104, 300, 60))
 	_draw_shop_row(2, "shelf", "Bigger shelf", ssub, sc, Rect2(x + 14, y + 172, 300, 60))
-	_text_c(SHOP_RECT.get_center().x, y + 260, "Click a locked recipe card to unlock it.", 10, muted)
 
 
 func _draw_shop_row(i: int, kind: String, title: String, sub: String, cost: int, r: Rect2) -> void:
 	var affordable: bool = cost >= 0 and game.coins >= cost
 	var maxed := cost < 0
-	var bgc := row_ok if affordable else card_deep
-	draw_style_box(_sb(bgc, 12), r)
-	if affordable and _hovered(r) and screen == "game":
+	if static_pass:
+		draw_style_box(_sb(card_deep, 12), r)
+		_text(r.position.x + 14, r.position.y + 25, title, 14, ink if not maxed else muted)
+		_text(r.position.x + 14, r.position.y + 45, sub, 10, muted)
+		if maxed:
+			_text_r(r.end.x - 14, r.position.y + 35, "MAX", 11, muted)
+		return
+	if affordable:
+		draw_style_box(_sb(sage, 2), Rect2(r.position.x + 5, r.position.y + 12, 4, r.size.y - 24))
+	var is_next := not maxed and kind == _next_upgrade
+	if is_next:
+		_outline(r, _advice_color("shop"), 12, 3)
+	elif affordable and _hovered(r) and screen == "game":
 		_outline(r, sage, 12, 2)
-	_text(r.position.x + 14, r.position.y + 25, title, 14, ink if not maxed else muted)
-	_text(r.position.x + 14, r.position.y + 45, sub, 10, muted)
-	if maxed:
-		_text_r(r.end.x - 14, r.position.y + 35, "MAX", 11, muted)
-	else:
+	if not maxed:
 		var ctxt := str(cost)
 		var cw := _tw(ctxt, 14)
 		var tx := r.end.x - 14 - cw
@@ -1309,24 +1406,60 @@ func _draw_banner() -> void:
 # NEXT-STEP COACH CARD
 # ============================================================================
 
+func _refresh_next_cues() -> void:
+	_next_recipe = -1
+	_next_upgrade = ""
+	if not tutorial.is_empty() or _advice.is_empty():
+		return
+	var kind := String(_advice.get("kind", ""))
+	if (kind == "under" or kind == "idle") and String(_advice.get("recipe", "")) != "":
+		_next_recipe = game.recipe_index(String(_advice.recipe))
+	elif kind == "shop" and String(_advice.get("upgrade", "")) != "":
+		_next_upgrade = String(_advice.upgrade)
+
+
+func next_recipe_idx() -> int:
+	if not tutorial.is_empty():
+		return -1
+	var adv: Dictionary = game.advice()
+	var kind := String(adv.get("kind", ""))
+	if (kind == "under" or kind == "idle") and String(adv.get("recipe", "")) != "":
+		return game.recipe_index(String(adv.recipe))
+	return -1
+
+
+func next_upgrade_kind() -> String:
+	if not tutorial.is_empty():
+		return ""
+	var adv: Dictionary = game.advice()
+	if String(adv.get("kind", "")) == "shop":
+		return String(adv.get("upgrade", ""))
+	return ""
+
+
+func _advice_color(kind: String) -> Color:
+	match kind:
+		"under", "idle", "queue_full", "pace":
+			return coral_dark
+		"over":
+			return gold_dark
+		_:
+			return sage_dark
+
+
 func _draw_coach() -> void:
 	if not tutorial.is_empty():
 		return
-	var adv: Dictionary = game.advice()
+	var r := COACH_RECT
+	if static_pass:
+		draw_style_box(_sb(card_alt, 12), r)
+		return
+	var adv: Dictionary = _advice if not _advice.is_empty() else game.advice()
 	var text := String(adv.get("text", ""))
 	if text == "":
 		return
 	var kind := String(adv.get("kind", "ok"))
-	var col := sage_dark
-	match kind:
-		"under", "idle", "queue_full", "pace":
-			col = coral_dark
-		"over":
-			col = gold_dark
-		"shop":
-			col = sage_dark
-	var r := COACH_RECT
-	draw_style_box(_sb(card_alt, 12), r)
+	var col := _advice_color(kind)
 	var act := ""
 	var arg = null
 	if screen == "game":
@@ -1341,8 +1474,12 @@ func _draw_coach() -> void:
 	if act != "":
 		if _hovered(r):
 			_outline(r, col, 12, 2)
+		else:
+			_outline(r, Color(col, 0.4), 12, 1)
 		regions.append({"action": act, "arg": arg, "rect": r, "id": "coach"})
 	_text(r.position.x + 14, r.position.y + 21, "NEXT STEP", 9, col)
+	if act != "":
+		_text_r(r.end.x - 14, r.position.y + 21, "CLICK TO BAKE" if act == "recipe" else "CLICK TO BUY", 8, col)
 	var lines: Array = _wrap(text, 11, r.size.x - 28)
 	if lines.size() > 3:
 		lines = lines.slice(0, 3)

@@ -14,6 +14,8 @@ var game
 var view
 var store
 var sfx
+var hud_static  # cached static game chrome drawn behind the live HUD
+var _chrome_sig := ""
 
 var screen := "menu"  # menu | chapters | settings | help | game | pause | confirm | result
 var return_screen := "menu"
@@ -73,6 +75,7 @@ func _ready() -> void:
 	_saved_shop_version = game.shop_version
 	_last_saved_day = game.day
 	view.run_summary = store.run_summary()
+	_setup_static_hud()
 
 	var start_chapter_arg := -1
 	var start_endless_arg := false
@@ -143,6 +146,20 @@ func _preview_progress(n: int) -> void:
 	store.tutorial_done = true
 
 
+func _setup_static_hud() -> void:
+	hud_static = load("res://scripts/view.gd").new()
+	hud_static.static_pass = true
+	hud_static.name = "HudStatic"
+	add_child(hud_static)
+	move_child(hud_static, 0)
+	hud_static.game = game
+	hud_static.store = store
+	hud_static.screen = screen
+	hud_static.hover_pos = Vector2(-1, -1)
+	hud_static.visible = false
+	_chrome_sig = ""
+
+
 func _apply_settings() -> void:
 	view.apply_theme(store.dark_mode, store.reduce_motion)
 	speed_idx = clampi(store.speed_idx, 0, 2)
@@ -154,6 +171,33 @@ func _apply_settings() -> void:
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if store.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != want:
 			DisplayServer.window_set_mode(want)
+	_chrome_sig = ""
+	_sync_static_hud()
+	if view != null:
+		view.queue_redraw()
+
+
+func _sync_static_hud() -> void:
+	if hud_static == null or game == null or store == null or view == null:
+		return
+	var family: bool = screen in ["game", "confirm", "pause", "result"]
+	if hud_static.visible != family:
+		hud_static.visible = family
+	if not family:
+		return
+	hud_static.screen = screen
+	hud_static.tutorial = view.tutorial
+	hud_static.speed_idx = speed_idx
+	var sig := "%s|%s|%s|%d|%s|%d|%d|%s" % [
+		screen, str(store.dark_mode), str(store.reduce_motion), game.shop_version,
+		game.mode, game.oven_slots.size(), game.shelf.size(),
+		"T" if not view.tutorial.is_empty() else "F",
+	]
+	if sig == _chrome_sig:
+		return
+	_chrome_sig = sig
+	hud_static.apply_theme(store.dark_mode, store.reduce_motion)
+	hud_static.queue_redraw()
 
 
 # ---- lifecycle: focus loss, window close, autosave -------------------------
@@ -219,6 +263,8 @@ func _set_screen(s: String) -> void:
 	screen = s
 	view.screen = s
 	_set_focus(_default_focus(s))
+	_sync_static_hud()
+	view.queue_redraw()
 
 
 func _default_focus(s: String) -> String:
@@ -245,6 +291,8 @@ func _default_focus(s: String) -> String:
 func _set_focus(id: String) -> void:
 	focus_id = id
 	view.focus_id = id
+	if view != null:
+		view.queue_redraw()
 
 
 func _move_focus(dir: int) -> void:
@@ -403,6 +451,7 @@ func _begin_run() -> void:
 		view.banner = {}
 	else:
 		view.banner = {"title": "DAY 1 — READY", "sub": "Bake your first recipe to start the clock", "t": 0.0, "life": 4.0}
+	_sync_static_hud()
 
 
 func _restart_run() -> void:
@@ -465,6 +514,7 @@ func _resume_run() -> bool:
 	game.training = tutorial_active
 	_set_screen("game")
 	_sync_tutorial()
+	_sync_static_hud()
 	view.run_summary = store.run_summary()
 	var sub := "Day %d  ·  %d coins  ·  %d orders served" % [game.day, game.coins, game.served]
 	if game.awaiting_start and not tutorial_active:
@@ -546,7 +596,7 @@ func _sync_tutorial() -> void:
 		_:
 			done = true
 			text = "Training done — you're on shift!"
-			sub = "Start shift begins Day 1 fresh · NEXT STEP shows your next move"
+			sub = "Start shift begins Day 1 fresh · click NEXT STEP to bake or buy"
 	view.tutorial = {
 		"text": text,
 		"sub": sub,
@@ -632,7 +682,7 @@ func _finish_tutorial(skipped: bool) -> void:
 		view.toast("Training skipped — Day 1 starts fresh. How to play lives in the pause menu.")
 	else:
 		sfx.play("day")
-		view.toast("Training complete — Day 1 starts now; NEXT STEP shows your next move")
+		view.toast("Training complete — Day 1 starts now; click NEXT STEP to act")
 
 
 # ---- contextual one-time tips ---------------------------------------------
@@ -698,8 +748,11 @@ func _process(delta: float) -> void:
 				tutorial_skip_armed = 0.0
 		_sync_tutorial()
 	if reset_armed > 0.0:
+		var was_armed := reset_armed > 0.0
 		reset_armed -= delta
 		view.settings_armed_reset = reset_armed > 0.0
+		if was_armed and reset_armed <= 0.0:
+			view.queue_redraw()
 	if screen == "game":
 		game.step(delta * SPEEDS[speed_idx])
 		_handle_events()
@@ -720,7 +773,23 @@ func _process(delta: float) -> void:
 	if shot_path != "" and not shot_taken and elapsed >= shot_delay:
 		shot_taken = true
 		_save_shot()
-	view.queue_redraw()
+	_sync_static_hud()
+	if _screen_needs_redraw():
+		view.queue_redraw()
+
+
+## Only animate/repaint when this screen actually changes. Static menus, pause
+## and loss screens are cached by the canvas; input events queue their own redraw.
+func _screen_needs_redraw() -> bool:
+	if view == null:
+		return false
+	if screen == "game":
+		return true
+	if screen == "result" and String(result_info.get("kind", "")) == "win" and not view.reduce_motion:
+		return true
+	if reset_armed > 0.0:
+		return true
+	return view.has_transient_fx()
 
 
 func _handle_events() -> void:
@@ -790,6 +859,8 @@ func _on_game_over(ev: Dictionary) -> void:
 # ---- input ----------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	if view != null:
+		view.queue_redraw()
 	if event is InputEventMouseMotion:
 		view.hover_pos = event.position
 		var hit = view.region_at(event.position)
@@ -810,6 +881,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_key(code: int, shift: bool = false) -> void:
+	if view != null:
+		view.queue_redraw()
 	match code:
 		KEY_ESCAPE:
 			_key_escape()
@@ -866,6 +939,8 @@ func _key_escape() -> void:
 
 
 func _do_action(action: String, arg) -> void:
+	if view != null:
+		view.queue_redraw()
 	match action:
 		"continue":
 			sfx.play("click")

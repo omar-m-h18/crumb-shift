@@ -53,7 +53,9 @@ starts from the fresh starter stall so scores stay comparable.
   starts its Day 1 clock and order arrivals only when you queue your first recipe.
 - **NEXT STEP coach** — a persistent card at the bottom-left of the run suggests one
   concrete next move (bake an uncovered order, hold off when overstocked, buy an
-  affordable upgrade, catch up on pace) and is clickable when it names a recipe/upgrade.
+  affordable upgrade, catch up on pace). When it names a recipe or upgrade it is
+  clickable (`CLICK TO BAKE` / `CLICK TO BUY`), and the matching recipe card or EXPANSION
+  row gets a matching accent ring (plus a pointer above a recipe card).
 - **On-the-job training** — a separate protected practice shift: a 5-step checklist docked
   in the ORDERS rail (never covering the stations), untimed practice orders (Cookie first,
   then the HOT recipe, then three serve-5 practice orders), no clock, no goal, no reputation
@@ -66,6 +68,11 @@ starts from the fresh starter stall so scores stay comparable.
 - **Quality-of-life** — clickable mixer Undo button (`Q` also works), remembered game speed,
   clickable coach card, goal-scale disclosure in EXPANSION and purchase toasts, keyboard-first
   menus and autosave.
+- **Rendering performance** — the game HUD is split into a cached static chrome layer
+  (backdrop, panel frames, section labels, recipe/shop card bases and costs) and a live layer
+  that only redraws changing values and effects. Text layout is cached with `TextLine` and
+  wrapped-line results are memoized. Static menus, settings, pause and loss screens repaint
+  only on input or timed feedback; the live run still redraws for timers and progress.
 - **Autosave** — the live run is saved on day rollover, on pause, when the window loses
   focus, and when closing the window. Closing mid-run and relaunching resumes the same
   day, coins, orders and shop. Losing focus pauses instead of letting timers run.

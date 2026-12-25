@@ -125,6 +125,8 @@ func _run() -> void:
 	await _grab("19_tutorial_complete_light")
 
 	# running game, dark, chapter 3, with demo autopilot for a few seconds
+	scene.store.dark_mode = true
+	scene._apply_settings()
 	scene.store.tutorial_done = true
 	scene.start_chapter(2)
 	scene.demo = true
@@ -148,6 +150,19 @@ func _run() -> void:
 	await create_timer(7.0).timeout
 	scene.demo = false
 	await _grab("13_game_light_running")
+
+	# affordable expansion rows + decision cue (light)
+	scene.game.tickets.clear()
+	scene.game.mix_active = "loaf"
+	scene.game.mix_queue.clear()
+	scene.game.tray.clear()
+	for i in range(scene.game.shelf.size()):
+		scene.game.shelf[i] = null
+	for i in range(scene.game.oven_slots.size()):
+		scene.game.oven_slots[i] = null
+	scene.game.ticket_timer = 1e9
+	scene.game.coins = 100
+	await _grab("21_shop_afford_light")
 
 	# win result (chapter 3)
 	scene.store.dark_mode = true
