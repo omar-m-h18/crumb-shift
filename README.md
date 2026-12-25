@@ -37,12 +37,17 @@ starts from the fresh starter stall so scores stay comparable.
 ## Screens & persistence
 
 - **Main menu** — Continue resumes a saved run in place; chapters, carried-shop summary
-  (ovens, shelf, mixer, recipes), quick Dark mode switch and a guided-tutorial hint on a
-  fresh shop; Chapters, Settings, How to play, Quit.
+  (ovens, shelf, mixer, recipes), quick Sound and Dark mode switches, and a guided-tutorial
+  hint on a fresh shop. Rows: Chapters, Endless Mode (one click once unlocked), What's New
+  (NEW badge until read), Settings, How to play, Quit.
+- **What's New** — full changelog (also mirrored in `CHANGELOG.md`) with All / QoL / UI /
+  Performance / Fixes filter buttons, paged entries, mouse-wheel / PageUp / PageDown scrolling.
 - **Chapters** — five chapter cards (goal scaled to your carried shop, best stars, locked/unlocked).
-- **Settings** — Dark mode, Reduce motion, SFX volume, fullscreen; Reset progress asks first.
-  `T` toggles the theme from any screen. Your chosen game speed (1× / 2× / 3×) is remembered.
-- **How to play** — always available from the menu or pause.
+- **Settings** — Dark mode, Fullscreen, Reduce motion, SFX volume, Replay tips, Reset progress
+  (asks first). `T` toggles the theme from any screen; `M` mutes/unmutes. Your chosen game
+  speed (1× / 2× / 3×) is remembered.
+- **How to play** — always available from the menu or pause, with a Replay training button
+  that starts the practice shift without touching chapters, stars or the carried shop.
 - **HUD clarity** — the ORDERS panel keeps live counters (`Served today · Total`), labels
   `in queue`, `~expected today` and the next arrival (or `queue full`), and each ticket shows
   its patience in seconds. Top-bar labels distinguish `COINS TO SPEND` (balance) from
@@ -89,7 +94,8 @@ starts from the fresh starter stall so scores stay comparable.
   the last queued one (or use the mixer `Undo Q` button / `Q` key).
 - **Click an Expansion row** or a locked recipe card to buy it.
 - `Space` pauses, `F` cycles speed (1× / 2× / 3× — remembered), `T` toggles dark mode,
-  `Esc` opens the menu, `F11` fullscreen.
+  `M` mutes/unmutes, `Esc` opens the menu, `F11` fullscreen. What's New pages with the
+  mouse wheel or PageUp / PageDown.
 - `R` restarts the chapter (asks first).
 - Click the NEXT STEP coach card to bake the recipe or buy the upgrade it suggests.
 
@@ -113,8 +119,10 @@ starts from the fresh starter stall so scores stay comparable.
 - `scripts/view.gd` — every visual drawn procedurally (light + dark pastel palette).
 - `scripts/main.gd` — input, keyboard focus, game loop, autosave, tutorial/tips, dev flags.
 - `scripts/store.gd` — settings, progress, carried shop and run snapshot (atomic writes).
+- `scripts/changelog.gd` — in-game What's New entries and category filters.
 - `scripts/sfx.gd` — small procedural sound effects.
-- `tests/test_game.gd`, `tests/test_scene.gd` — headless logic and real-scene tests.
+- `CHANGELOG.md` — release notes mirroring What's New.
+- `tests/test_game.gd`, `tests/test_store.gd`, `tests/test_scene.gd` — headless logic, store and real-scene tests.
 - `scenes/main.tscn` — the only scene.
 
 ## Tests

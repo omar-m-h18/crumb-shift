@@ -3,6 +3,8 @@ extends SceneTree
 ## Run with a throwaway XDG_DATA_HOME so real settings/progress aren't touched:
 ##   XDG_DATA_HOME=/tmp/rd-test ./Godot --headless --path . --script res://tests/test_scene.gd
 
+const ChangelogScript := preload("res://scripts/changelog.gd")
+
 var failures := 0
 
 
@@ -44,6 +46,11 @@ func _run() -> void:
 	check(scene.screen == "menu", "back returns to the menu")
 	scene._do_action("settings", null)
 	check(scene.screen == "settings", "settings screen opens")
+	await process_frame
+	check("replay_tips" in scene.view.nav_ids and scene.view.region_by_id("replay_tips") != null, "settings exposes a Replay tips button")
+	store.tips_seen["expansion"] = true
+	scene._do_action("replay_tips", null)
+	check(store.tips_seen.is_empty() and scene.view.toast_msg.contains("tips"), "Replay tips clears seen tips so they show again")
 	var dark_before: bool = store.dark_mode
 	scene._do_action("toggle", "dark_mode")
 	check(scene.view.dark == (not dark_before) and store.dark_mode == (not dark_before), "dark mode toggles and applies to the view")
@@ -59,8 +66,32 @@ func _run() -> void:
 	check(scene.screen == "menu", "settings back returns to the menu")
 	scene._do_action("help", null)
 	check(scene.screen == "help", "help screen opens")
+	await process_frame
+	check(scene.view.region_by_id("replay_training") != null, "How to play exposes a Replay training button")
+	check(String(scene._confirm_text("training", null).get("title", "")) == "Replay training?", "training replay asks before replacing a saved run")
 	scene._do_action("back", null)
 	check(scene.screen == "menu", "help back returns to the menu")
+	await process_frame
+
+	print("[whats new, mute and menu buttons]")
+	var mids: Array = scene.view.nav_ids
+	check("whats_new" in mids and "endless" in mids and "toggle_mute" in mids, "main menu exposes What's New, Endless and quick mute buttons")
+	check(store.changelog_seen == "", "What's New starts unseen on fresh progress")
+	var vol0: float = store.sfx_volume
+	scene._do_action("toggle_mute", null)
+	check(is_zero_approx(store.sfx_volume) and scene.view.toast_msg.contains("muted"), "quick mute silences sound")
+	scene._do_action("toggle_mute", null)
+	check(is_equal_approx(store.sfx_volume, vol0), "second quick mute restores the volume")
+	scene._do_action("whats_new", null)
+	check(scene.screen == "whats_new" and store.changelog_seen == ChangelogScript.latest_id(), "What's New opens and records the latest update as seen")
+	await process_frame
+	check(scene.view.region_by_id("filter:QoL") != null and scene.focus_id == "filter:All", "changelog shows category filter buttons and focuses All")
+	scene._do_action("whats_new_filter", "QoL")
+	check(scene.view.whats_new_filter == "QoL" and scene.focus_id == "filter:QoL", "QoL filter selects and focuses QoL entries")
+	scene._do_action("whats_new_page", 1)
+	check(scene.view.whats_new_page == 1, "changelog pager moves to older entries")
+	scene._do_action("back", null)
+	check(scene.screen == "menu", "Back returns from What's New to the menu")
 
 	# ---- start chapter 1 with fresh tutorial
 	scene._do_action("continue", null)
@@ -470,6 +501,16 @@ func _run() -> void:
 	scene._tip_cooldown = 0.0
 	scene._update_tips(0.0)
 	check(scene.view.tip.is_empty(), "a replay shows none of the tips again")
+
+	print("[replay training]")
+	scene._clear_saved_run()
+	scene._do_action("help", null)
+	check(scene.screen == "help", "help opens before starting replay training")
+	scene._do_action("replay_training", null)
+	check(scene.screen == "game" and scene.tutorial_active and scene.force_tutorial, "Replay training starts the guided practice shift from Help")
+	check(store.tutorial_done, "Replay training does not erase the tutorial-seen flag")
+	scene._finish_tutorial(true)
+	check(scene.screen == "game" and not scene.tutorial_active and not scene.force_tutorial, "finishing replay training returns to normal play")
 
 	print("RESULT: %s (%d failures)" % ["OK" if failures == 0 else "FAILED", failures])
 	quit(1 if failures > 0 else 0)

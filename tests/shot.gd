@@ -54,6 +54,18 @@ func _run() -> void:
 	scene.open_menu()
 	await _grab("02_menu_dark")
 
+	# What's New changelog (dark, then light QoL filter with paging)
+	scene._do_action("whats_new", null)
+	await _grab("22_whats_new_dark")
+	scene.store.dark_mode = false
+	scene._apply_settings()
+	scene._do_action("whats_new_filter", "QoL")
+	await _grab("23_whats_new_qol_light")
+	scene._do_action("whats_new_page", 1)
+	await _grab("24_whats_new_qol_page2_light")
+	scene._do_action("back", null)
+	await _grab("25_menu_after_news_light")
+
 	scene.store.dark_mode = false
 	scene._apply_settings()
 	scene.store.unlocked_chapter = 3

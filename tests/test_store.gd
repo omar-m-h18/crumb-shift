@@ -31,6 +31,7 @@ func _initialize() -> void:
 	check(s.unlocked_chapter == 1 and not s.has_progress() and not s.endless_unlocked, "fresh progress starts with chapter 1 only")
 	check(s.stars == [0, 0, 0, 0, 0] and s.best_earned == [0, 0, 0, 0, 0], "stars and bests start at zero")
 	check(not s.tutorial_done and s.tutorial_step == 0, "tutorial starts unseen at step 0")
+	check(s.changelog_seen == "", "What's New starts unseen")
 
 	print("[settings round trip]")
 	s.dark_mode = true
@@ -83,10 +84,12 @@ func _initialize() -> void:
 	print("[tutorial + reset]")
 	loaded2.tutorial_done = true
 	loaded2.tutorial_step = 0
+	loaded2.changelog_seen = "2026-12-25-qol"
 	loaded2.save_progress()
 	var loaded3 = StoreScript.new(sp, pp)
 	loaded3.load_all()
 	check(loaded3.tutorial_done and loaded3.tutorial_step == 0, "tutorial flag survives a reload")
+	check(loaded3.changelog_seen == "2026-12-25-qol", "changelog seen version survives a reload")
 	loaded3.tutorial_step = 99
 	loaded3.save_progress()
 	var loaded4 = StoreScript.new(sp, pp)
@@ -97,10 +100,12 @@ func _initialize() -> void:
 	check(not loaded4.endless_unlocked and loaded4.endless_best == 0, "reset clears endless")
 	check(not loaded4.has_progress() and loaded4.total_stars() == 0, "reset leaves no campaign progress")
 	check(loaded4.tutorial_done, "reset keeps tutorial seen")
+	check(loaded4.changelog_seen == "", "reset clears What's New seen so the badge returns")
 	var loaded5 = StoreScript.new(sp, pp)
 	loaded5.load_all()
 	check(loaded5.unlocked_chapter == 1 and loaded5.stars == [0, 0, 0, 0, 0] and loaded5.tutorial_done, "reset is persisted")
 	check(loaded5.dark_mode and is_equal_approx(loaded5.sfx_volume, 1.0), "reset progress leaves settings untouched")
+	check(loaded5.changelog_seen == "", "cleared What's New seen flag is persisted")
 
 	print("[carried shop + tips persist]")
 	var s6 = StoreScript.new(sp, pp)

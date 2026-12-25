@@ -9,6 +9,7 @@ const H := 648.0
 const ON_ACCENT := Color("FFFDF8")
 const DARK_ON_ACCENT := Color("231F1B")  # text on sage/coral fills (AA contrast in both themes)
 const LOCK_SHADE := Color("8B7A68")
+const ChangelogScript := preload("res://scripts/changelog.gd")
 
 const TOP_RECT := Rect2(16, 12, 1120, 56)
 const TICKETS_RECT := Rect2(20, 84, 272, 548)
@@ -83,6 +84,8 @@ var _wrap_cache: Dictionary = {}
 var _advice: Dictionary = {}
 var _next_recipe := -1
 var _next_upgrade := ""
+var whats_new_filter := "All"
+var whats_new_page := 0
 var _vrng := RandomNumberGenerator.new()
 
 
@@ -471,7 +474,7 @@ func _draw() -> void:
 	nav_ids.clear()
 	if game == null:
 		return
-	if screen in ["menu", "chapters", "settings", "help"]:
+	if screen in ["menu", "chapters", "settings", "help", "whats_new"]:
 		_draw_backdrop()
 		match screen:
 			"menu":
@@ -482,6 +485,8 @@ func _draw() -> void:
 				_draw_settings()
 			"help":
 				_draw_help()
+			"whats_new":
+				_draw_changelog()
 	else:
 		# The static HUD layer sits behind this view and already holds the backdrop,
 		# panel frames, static labels and card bases. Draw only live values here.
@@ -526,7 +531,7 @@ func _toast_y() -> float:
 func _draw_toast() -> void:
 	if toast_t > 2.4 or toast_msg == "":
 		return
-	if screen in ["menu", "chapters", "settings", "help"] and toast_t > 2.0:
+	if screen in ["menu", "chapters", "settings", "help", "whats_new"] and toast_t > 2.0:
 		return
 	var a := 1.0
 	if toast_t > 1.9:
@@ -563,12 +568,17 @@ func _menu_primary() -> Dictionary:
 	return {"label": "Play", "sub": sub}
 
 
-func _menu_row(r: Rect2, label: String, meta: String, action: String) -> void:
+func _menu_row(r: Rect2, label: String, meta: String, action: String, badge: String = "") -> void:
 	draw_style_box(_sb(card_alt, 14), r)
 	if _hovered(r):
 		_outline(r, coral, 14, 2)
 	_text(r.position.x + 22.0, r.get_center().y + 5.0, label, 14, ink)
-	if meta != "":
+	if badge != "":
+		var bw := _tw(badge, 8) + 16.0
+		var br := Rect2(r.end.x - 22.0 - bw, r.get_center().y - 10.0, bw, 20.0)
+		draw_style_box(_sb(coral, 10), br)
+		_text_c(br.get_center().x, br.get_center().y + 3.5, badge, 8, DARK_ON_ACCENT)
+	elif meta != "":
 		_text_r(r.end.x - 22.0, r.get_center().y + 5.0, meta, 11, muted)
 	regions.append({"action": action, "rect": r, "id": action})
 
@@ -626,28 +636,42 @@ func _draw_menu() -> void:
 	_text(stat.position.x + 22.0, stat.position.y + 99.0, status, 10, muted)
 
 	# ---- right: actions (same focus order as before: continue first)
-	var p := Rect2(596.0, 104.0, 452.0, 424.0)
+	var p := Rect2(596.0, 96.0, 452.0, 454.0)
 	_panel(p, card, 24, 12)
 	var bx := p.position.x + 36.0
 	var bw := p.size.x - 72.0
-	var by := p.position.y + 40.0
+	var by := p.position.y + 24.0
 	var prim := _menu_primary()
-	_button(Rect2(bx, by, bw, 62.0), String(prim.label), true, "continue", null, 16, String(prim.sub))
-	by += 62.0 + 14.0
+	_button(Rect2(bx, by, bw, 58.0), String(prim.label), true, "continue", null, 16, String(prim.sub))
+	by += 58.0 + 12.0
 	var theme_txt := "Dark" if (store != null and store.dark_mode) else "Light"
+	var unseen: bool = store != null and store.changelog_seen != ChangelogScript.latest_id()
+	var endless_meta := "Locked · finish Chapter 5"
+	if store != null and store.endless_unlocked:
+		endless_meta = "Best %d coins" % store.endless_best
 	var rows_meta := [
-		["Chapters", "%d / 5 cleared" % cleared, "chapters"],
-		["Settings", theme_txt + " theme · sound", "settings"],
-		["How to play", "Rules & keys", "help"],
-		["Quit", "", "quit"],
+		["Chapters", "%d / 5 cleared" % cleared, "chapters", ""],
+		["Endless Mode", endless_meta, "endless", ""],
+		["What's New", "" if unseen else "Update %s" % ChangelogScript.latest_version(), "whats_new", "NEW" if unseen else ""],
+		["Settings", theme_txt + " theme · sound", "settings", ""],
+		["How to play", "Rules & keys", "help", ""],
+		["Quit", "", "quit", ""],
 	]
 	for mr in rows_meta:
-		_menu_row(Rect2(bx, by, bw, 50.0), String(mr[0]), String(mr[1]), String(mr[2]))
-		by += 50.0 + 10.0
-	_text_c(p.get_center().x, p.end.y - 24.0, "↑ ↓ / Tab to move  ·  Enter to select  ·  T dark mode", 10, muted)
+		_menu_row(Rect2(bx, by, bw, 46.0), String(mr[0]), String(mr[1]), String(mr[2]), String(mr[3]))
+		by += 46.0 + 8.0
+	_text_c(p.get_center().x, p.end.y - 18.0, "↑ ↓ / Tab  ·  Enter select  ·  T dark  ·  M mute", 10, muted)
 
-	# quick dark mode switch (drawn last so Continue stays the first keyboard control)
+	# quick sound + dark switches (drawn last so Continue stays the first keyboard control)
 	if store != null:
+		var snd := Rect2(W - 356.0, 28.0, 154.0, 38.0)
+		draw_style_box(_sb(card_alt, 14), snd)
+		if _hovered(snd):
+			_outline(snd, coral, 14, 2)
+		var on: bool = store.sfx_volume > 0.0
+		_text(snd.position.x + 16.0, snd.position.y + 24.0, ("Sound %d%%" % int(round(store.sfx_volume * 100.0))) if on else "Sound muted", 12, ink)
+		_toggle(Rect2(snd.end.x - 54.0, snd.position.y + 9.0, 40.0, 20.0), on)
+		regions.append({"action": "toggle_mute", "rect": snd, "id": "toggle_mute"})
 		var tr := Rect2(W - 192.0, 28.0, 154.0, 38.0)
 		draw_style_box(_sb(card_alt, 14), tr)
 		if _hovered(tr):
@@ -655,6 +679,146 @@ func _draw_menu() -> void:
 		_text(tr.position.x + 16.0, tr.position.y + 24.0, "Dark mode", 12, ink)
 		_toggle(Rect2(tr.end.x - 54.0, tr.position.y + 9.0, 40.0, 20.0), store.dark_mode)
 		regions.append({"action": "toggle", "arg": "dark_mode", "rect": tr, "id": "toggle:dark_mode"})
+
+
+# ============================================================================
+# WHAT'S NEW (CHANGELOG)
+# ============================================================================
+
+func _changelog_pages(filter: String, max_w: float) -> Array:
+	var pages: Array = []
+	var cur: Array = []
+	var y := 0.0
+	var page_h := 330.0
+	var text_w := max_w - 96.0
+	for entry in ChangelogScript.ENTRIES:
+		var matched: Array = []
+		for it in entry["items"]:
+			if filter == "All" or String(it["cat"]) == filter:
+				matched.append(it)
+		if matched.is_empty():
+			continue
+		var header := {
+			"kind": "header",
+			"title": String(entry["title"]),
+			"version": String(entry["version"]),
+			"date": String(entry["date"]),
+			"h": 48.0,
+		}
+		var items: Array = []
+		for it in matched:
+			var lines: Array = _wrap(String(it["text"]), 11, text_w)
+			items.append({
+				"kind": "item",
+				"cat": String(it["cat"]),
+				"lines": lines,
+				"h": 10.0 + float(maxi(1, lines.size())) * 16.0,
+			})
+		var need_first := 48.0 + (float(items[0]["h"]) if not items.is_empty() else 0.0)
+		if not cur.is_empty() and y + need_first > page_h:
+			pages.append(cur)
+			cur = []
+			y = 0.0
+		cur.append(header)
+		y += 48.0
+		for item in items:
+			if y + float(item["h"]) > page_h and not cur.is_empty():
+				pages.append(cur)
+				cur = []
+				y = 0.0
+				cur.append(header)
+				y = 48.0
+			cur.append(item)
+			y += float(item["h"])
+	if not cur.is_empty():
+		pages.append(cur)
+	return pages
+
+
+func _changelog_nav(r: Rect2, label: String, enabled: bool, action: String, arg: int) -> void:
+	if enabled:
+		_button(r, label, false, action, arg, 11)
+	else:
+		draw_style_box(_sb(card_deep, 16), r)
+		_text_c(r.get_center().x, r.get_center().y + 4.0, label, 11, muted)
+
+
+func _draw_changelog() -> void:
+	_back_button()
+	var p := Rect2(W * 0.5 - 410.0, 62.0, 820.0, 548.0)
+	_panel(p, card, 20, 10)
+	_text(p.position.x + 30, p.position.y + 48, "WHAT'S NEW", 26, ink)
+	_text(p.position.x + 30, p.position.y + 70, "Every update in one place — filter by what changed, newest first.", 11, muted)
+	_text_r(p.end.x - 30, p.position.y + 48, "Update %s" % ChangelogScript.latest_version(), 12, coral_dark)
+
+	# category filter buttons
+	var selected := whats_new_filter
+	if not (selected in ChangelogScript.FILTERS):
+		selected = "All"
+	var fy := p.position.y + 86.0
+	var fx := p.position.x + 30.0
+	for f in ChangelogScript.FILTERS:
+		var label := String(f)
+		var cw := maxf(56.0, _tw(label, 12) + 26.0)
+		var r := Rect2(fx, fy, cw, 30.0)
+		var active := selected == label
+		draw_style_box(_sb(sage if active else card_alt, 15), r)
+		if active:
+			_text_c(r.get_center().x, r.get_center().y + 4.0, label, 12, DARK_ON_ACCENT)
+		else:
+			if _hovered(r):
+				_outline(r, coral, 15, 2)
+			_text_c(r.get_center().x, r.get_center().y + 4.0, label, 12, ink)
+		regions.append({"action": "whats_new_filter", "arg": label, "rect": r, "id": "filter:" + label})
+		fx += cw + 8.0
+
+	# paged entries inside a muted inset panel
+	var cp := Rect2(p.position.x + 22.0, p.position.y + 128.0, p.size.x - 44.0, 358.0)
+	_panel(cp, card_alt, 16, 4)
+	var pages := _changelog_pages(selected, cp.size.x - 32.0)
+	if pages.is_empty():
+		whats_new_page = 0
+		_text_c(cp.get_center().x, cp.position.y + 64.0, "No entries in this category yet.", 13, muted)
+	else:
+		whats_new_page = clampi(whats_new_page, 0, pages.size() - 1)
+		var cy := cp.position.y + 16.0
+		for row in pages[whats_new_page]:
+			if String(row["kind"]) == "header":
+				_text(cp.position.x + 24.0, cy + 16.0, String(row["title"]), 16, ink)
+				_text_r(cp.end.x - 24.0, cy + 16.0, String(row["date"]), 10, muted)
+				_text(cp.position.x + 24.0, cy + 34.0, "Update %s" % String(row["version"]), 10, coral_dark)
+				cy += 48.0
+			else:
+				var cat := String(row["cat"])
+				var tag_w := maxf(58.0, _tw(cat, 8) + 14.0)
+				var tr := Rect2(cp.position.x + 24.0, cy + 2.0, tag_w, 17.0)
+				draw_style_box(_sb(card_deep, 8), tr)
+				var tag_col := muted
+				match cat:
+					"QoL":
+						tag_col = sage_dark
+					"UI":
+						tag_col = coral_dark
+					"Performance":
+						tag_col = gold_dark
+				_text_c(tr.get_center().x, tr.get_center().y + 3.5, cat, 8, tag_col)
+				var tx := cp.position.x + 24.0 + tag_w + 12.0
+				var ly := cy + 14.0
+				for line in row["lines"]:
+					_text(tx, ly, String(line), 11, ink)
+					ly += 16.0
+				cy += float(row["h"])
+
+	# pager
+	var nav_y := p.end.y - 46.0
+	var has_prev := not pages.is_empty() and whats_new_page > 0
+	var has_next := not pages.is_empty() and whats_new_page < pages.size() - 1
+	_changelog_nav(Rect2(p.position.x + 30.0, nav_y, 116.0, 32.0), "← Newer", has_prev, "whats_new_page", -1)
+	_changelog_nav(Rect2(p.end.x - 146.0, nav_y, 116.0, 32.0), "Older →", has_next, "whats_new_page", 1)
+	if pages.is_empty():
+		_text_c(p.get_center().x, nav_y + 21.0, "No entries", 10, muted)
+	else:
+		_text_c(p.get_center().x, nav_y + 21.0, "Page %d of %d" % [whats_new_page + 1, pages.size()], 10, muted)
 
 
 # ============================================================================
@@ -749,21 +913,21 @@ func _draw_chapters() -> void:
 # ============================================================================
 
 func _settings_panel() -> Rect2:
-	return Rect2(W * 0.5 - 330.0, 80.0, 660.0, 520.0)
+	return Rect2(W * 0.5 - 330.0, 58.0, 660.0, 562.0)
 
 
 func _draw_settings() -> void:
 	_back_button()
 	var p := _settings_panel()
 	_panel(p, card, 20, 10)
-	_text(p.position.x + 34, p.position.y + 50, "SETTINGS", 26, ink)
-	_text(p.position.x + 34, p.position.y + 72, "Changes apply and save right away.", 11, muted)
+	_text(p.position.x + 34, p.position.y + 46, "SETTINGS", 26, ink)
+	_text(p.position.x + 34, p.position.y + 68, "Changes apply and save right away.", 11, muted)
 
 	var rx := p.position.x + 28.0
 	var rw := p.size.x - 56.0
-	var ry := p.position.y + 94.0
-	var rh := 66.0
-	var gap := 8.0
+	var ry := p.position.y + 90.0
+	var rh := 64.0
+	var gap := 7.0
 
 	_draw_toggle_row(Rect2(rx, ry, rw, rh), "Dark mode", "Warm dark colours for night baking.", store.dark_mode, "dark_mode")
 	ry += rh + gap
@@ -791,6 +955,19 @@ func _draw_settings() -> void:
 	_text_c(sr.end.x - 116, sr.position.y + 54, "%d%%" % int(round(store.sfx_volume * 100.0)), 10, muted)
 	regions.append({"action": "vol_down", "rect": minus, "id": "vol_down"})
 	regions.append({"action": "vol_up", "rect": plus, "id": "vol_up"})
+	ry += rh + gap
+
+	# replay tips row
+	var tp := Rect2(rx, ry, rw, rh)
+	draw_style_box(_sb(card_alt, 12), tp)
+	_text(tp.position.x + 18, tp.position.y + 26, "Replay tips", 15, ink)
+	_text(tp.position.x + 18, tp.position.y + 45, "Show the one-time coaching tips again as you play.", 11, muted)
+	var tipb := Rect2(tp.end.x - 126, tp.position.y + 15, 108, 34)
+	draw_style_box(_sb(card_deep, 17), tipb)
+	if _hovered(tipb):
+		_outline(tipb, coral, 17, 2)
+	_text_c(tipb.get_center().x, tipb.get_center().y + 4, "Replay", 12, ink)
+	regions.append({"action": "replay_tips", "rect": tipb, "id": "replay_tips"})
 	ry += rh + gap
 
 	# reset row
@@ -840,7 +1017,7 @@ func _draw_help() -> void:
 		["2 · Sell", "Orders appear on the left. If the matching bread is on the shelf it sells at once for coins. Bread left too long goes stale; an order that waits too long costs 1 reputation and its name is shown when it expires. Recipe cards show each recipe's demand vs stock (need / have)."],
 		["3 · Chase the trend", "The top bar always shows a HOT recipe (pays ×1.6, ordered most) and a FADING one (pays ×0.8), plus a countdown to the next shift. Your NEXT STEP card (bottom-left) shows the best next move, marks its target card or upgrade row, and is clickable to bake or buy it."],
 		["4 · Grow", "Spend coins in EXPANSION — extra oven slots, a faster mixer, a bigger shelf — and on locked recipe cards. Your shop carries into the next chapter, so its coin goal and order flow both scale up with what you've built (the goal scale is shown above). Each chapter has a day limit too. Training is a separate practice shift: no clock or goal, practice coins don't carry over."],
-		["Keys", "1–5 bake · Q or the Undo button removes the last queued recipe · Space pause · F speed (remembered) · T dark mode · F11 fullscreen · Esc menu. Every menu works with arrows/Tab + Enter, and your run autosaves when you pause, close the window or alt-tab."],
+		["Keys", "1–5 bake · Q or the Undo button removes the last queued recipe · Space pause · F speed (remembered) · T dark mode · M mute or unmute · F11 fullscreen · Esc menu. Every menu works with arrows/Tab + Enter; What's New uses PageUp/PageDown or the mouse wheel. Your run autosaves when you pause, close the window or alt-tab."],
 	]
 	var y := p.position.y + 108.0
 	for sec in sections:
@@ -850,6 +1027,7 @@ func _draw_help() -> void:
 			_text(p.position.x + 36, y, String(line), 12, ink)
 			y += 17.0
 		y += 12.0
+	_button(Rect2(p.end.x - 206.0, p.end.y - 54.0, 170.0, 36.0), "Replay training", false, "replay_training", null, 12)
 
 
 # ============================================================================

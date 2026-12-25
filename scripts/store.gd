@@ -30,6 +30,7 @@ var endless_unlocked := false
 var endless_best := 0
 var tutorial_done := false
 var tutorial_step := 0  # 0..4
+var changelog_seen := ""  # id of the newest changelog entry the player has opened
 var shop := {}  # shop carried between chapters (see default_shop)
 var tips_seen := {}  # one-time tip id -> true
 
@@ -102,6 +103,7 @@ func load_progress() -> void:
 	endless_best = maxi(0, int(cfg.get_value("endless", "best", 0)))
 	tutorial_done = bool(cfg.get_value("campaign", "tutorial_done", false))
 	tutorial_step = clampi(int(cfg.get_value("campaign", "tutorial_step", 0)), 0, 4)
+	changelog_seen = String(cfg.get_value("campaign", "changelog_seen", ""))
 	for i in range(CHAPTER_COUNT):
 		stars[i] = clampi(int(cfg.get_value("chapter_%d" % (i + 1), "stars", 0)), 0, 3)
 		best_earned[i] = maxi(0, int(cfg.get_value("chapter_%d" % (i + 1), "best_earned", 0)))
@@ -133,6 +135,7 @@ func save_progress() -> void:
 	cfg.set_value("campaign", "endless_unlocked", endless_unlocked)
 	cfg.set_value("campaign", "tutorial_done", tutorial_done)
 	cfg.set_value("campaign", "tutorial_step", tutorial_step)
+	cfg.set_value("campaign", "changelog_seen", changelog_seen)
 	cfg.set_value("endless", "best", endless_best)
 	for i in range(CHAPTER_COUNT):
 		cfg.set_value("chapter_%d" % (i + 1), "stars", stars[i])
@@ -209,6 +212,7 @@ func reset_progress() -> void:
 	endless_best = 0
 	shop = default_shop()
 	tips_seen = {}
+	changelog_seen = ""
 	clear_run()
 	save_progress()
 

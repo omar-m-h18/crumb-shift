@@ -5,6 +5,7 @@ extends Node2D
 const GameScript := preload("res://scripts/game.gd")
 const StoreScript := preload("res://scripts/store.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
+const ChangelogScript := preload("res://scripts/changelog.gd")
 
 const SPEEDS := [1.0, 2.0, 3.0]
 const TIP_COOLDOWN := 40.0
@@ -16,6 +17,7 @@ var store
 var sfx
 var hud_static  # cached static game chrome drawn behind the live HUD
 var _chrome_sig := ""
+var _unmute_volume := 0.7
 
 var screen := "menu"  # menu | chapters | settings | help | game | pause | confirm | result
 var return_screen := "menu"
@@ -277,6 +279,11 @@ func _default_focus(s: String) -> String:
 			return "toggle:dark_mode"
 		"help":
 			return "back"
+		"whats_new":
+			var f := "All"
+			if view != null and (view.whats_new_filter in ChangelogScript.FILTERS):
+				f = String(view.whats_new_filter)
+			return "filter:" + f
 		"pause":
 			return "resume"
 		"confirm":
@@ -322,9 +329,19 @@ func _activate_focus() -> void:
 func open_menu() -> void:
 	tutorial_active = false
 	tutorial_skip_armed = 0.0
+	force_tutorial = false
 	view.tutorial = {}
 	_dismiss_tip()
 	_set_screen("menu")
+
+
+func open_whats_new() -> void:
+	view.whats_new_page = 0
+	var latest := ChangelogScript.latest_id()
+	if store.changelog_seen != latest:
+		store.changelog_seen = latest
+		store.save_progress()
+	_set_screen("whats_new")
 
 
 func open_chapters() -> void:
@@ -345,7 +362,7 @@ func open_help(from: String) -> void:
 
 func back() -> void:
 	match screen:
-		"chapters":
+		"chapters", "whats_new":
 			open_menu()
 		"settings", "help":
 			reset_armed = 0.0
@@ -384,6 +401,13 @@ func _confirm_text(kind: String, arg) -> Dictionary:
 			saved = "your saved endless run (Day %d, %d coins)" % [int(rs.day), int(rs.coins)]
 		else:
 			saved = "your saved Chapter %d run (Day %d, %d coins)" % [int(rs.chapter_index) + 1, int(rs.day), int(rs.coins)]
+	if kind == "training":
+		return {
+			"title": "Replay training?",
+			"body": "Start the guided practice shift? This discards %s. Chapters, stars and shop stay." % saved,
+			"yes": "Start training",
+			"no": "Keep saved run",
+		}
 	return {
 		"title": "Replace saved run?",
 		"body": "Starting a fresh run will discard %s." % saved,
@@ -404,6 +428,8 @@ func _accept_confirm() -> void:
 	confirm_arg = null
 	if kind == "restart":
 		_restart_run()
+	elif kind == "training":
+		_start_training_replay()
 	else:
 		_clear_saved_run()
 		if arg is Dictionary and String(arg.get("kind", "")) == "chapter":
@@ -861,6 +887,9 @@ func _on_game_over(ev: Dictionary) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if view != null:
 		view.queue_redraw()
+	if screen == "whats_new" and event is InputEventMouseButton and event.pressed and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		_do_action("whats_new_page", -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+		return
 	if event is InputEventMouseMotion:
 		view.hover_pos = event.position
 		var hit = view.region_at(event.position)
@@ -916,6 +945,15 @@ func _on_key(code: int, shift: bool = false) -> void:
 		KEY_T:
 			if screen != "confirm":
 				_do_action("toggle", "dark_mode")
+		KEY_M:
+			if screen != "confirm":
+				_do_action("toggle_mute", null)
+		KEY_PAGEUP:
+			if screen == "whats_new":
+				_do_action("whats_new_page", -1)
+		KEY_PAGEDOWN:
+			if screen == "whats_new":
+				_do_action("whats_new_page", 1)
 		_:
 			if code >= KEY_1 and code <= KEY_5 and screen == "game":
 				_do_action("recipe", code - KEY_1)
@@ -930,7 +968,7 @@ func _key_escape() -> void:
 			_resume()
 		"confirm":
 			_cancel_confirm()
-		"chapters", "settings", "help":
+		"chapters", "settings", "help", "whats_new":
 			sfx.play("click")
 			back()
 		"result":
@@ -956,6 +994,26 @@ func _do_action(action: String, arg) -> void:
 		"help":
 			sfx.play("click")
 			open_help("menu")
+		"whats_new":
+			sfx.play("click")
+			open_whats_new()
+		"whats_new_filter":
+			sfx.play("click")
+			view.whats_new_filter = String(arg)
+			view.whats_new_page = 0
+			if screen == "whats_new":
+				_set_focus("filter:" + String(arg))
+			view.queue_redraw()
+		"whats_new_page":
+			sfx.play("click")
+			view.whats_new_page = maxi(0, view.whats_new_page + int(arg))
+			view.queue_redraw()
+		"toggle_mute":
+			_toggle_mute()
+		"replay_tips":
+			_replay_tips()
+		"replay_training":
+			_request_replay_training()
 		"quit":
 			if _quit_ready:
 				return
@@ -1097,6 +1155,46 @@ func _after_action() -> void:
 	if screen == "game" and not game.game_over and not game.level_complete:
 		_sync_shop()
 		_save_snapshot()
+
+
+func _toggle_mute() -> void:
+	if store == null:
+		return
+	if store.sfx_volume > 0.0:
+		_unmute_volume = store.sfx_volume
+		store.sfx_volume = 0.0
+		store.save_settings()
+		sfx.set_volume(0.0)
+		view.toast("Sound muted · press M to unmute")
+	else:
+		store.sfx_volume = clampf(_unmute_volume if _unmute_volume > 0.0 else 0.7, 0.0, 1.0)
+		store.save_settings()
+		sfx.set_volume(store.sfx_volume)
+		sfx.play("click")
+		view.toast("Sound on — %d%% · M to mute" % int(round(store.sfx_volume * 100.0)))
+
+
+func _replay_tips() -> void:
+	store.tips_seen = {}
+	store.save_progress()
+	sfx.play("click")
+	view.toast("Contextual tips will show again as you play")
+
+
+func _request_replay_training() -> void:
+	sfx.play("click")
+	if store.has_run():
+		_confirm("training", null, "help" if screen == "help" else "menu")
+	else:
+		_start_training_replay()
+
+
+func _start_training_replay() -> void:
+	_clear_saved_run()
+	force_tutorial = true
+	store.tutorial_step = 0
+	store.save_progress()
+	start_chapter(0)
 
 
 func _toggle_setting(arg: String) -> void:
