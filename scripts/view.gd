@@ -790,8 +790,8 @@ func _draw_changelog() -> void:
 				cy += 48.0
 			else:
 				var cat := String(row["cat"])
-				var tag_w := maxf(58.0, _tw(cat, 8) + 14.0)
-				var tr := Rect2(cp.position.x + 24.0, cy + 2.0, tag_w, 17.0)
+				var tag_w := maxf(58.0, _tw(cat, 9) + 14.0)
+				var tr := Rect2(cp.position.x + 24.0, cy + 1.0, tag_w, 18.0)
 				draw_style_box(_sb(card_deep, 8), tr)
 				var tag_col := muted
 				match cat:
@@ -801,7 +801,7 @@ func _draw_changelog() -> void:
 						tag_col = coral_dark
 					"Performance":
 						tag_col = gold_dark
-				_text_c(tr.get_center().x, tr.get_center().y + 3.5, cat, 8, tag_col)
+				_text_c(tr.get_center().x, tr.get_center().y + 3.5, cat, 9, tag_col)
 				var tx := cp.position.x + 24.0 + tag_w + 12.0
 				var ly := cy + 14.0
 				for line in row["lines"]:
@@ -1445,7 +1445,10 @@ func _draw_locked_card(i: int, r: Rect2) -> void:
 		return
 	var pill := Rect2(r.position.x + 10, r.position.y + 112, r.size.x - 20, 26)
 	draw_style_box(_sb(gold_soft if affordable else card_deep, 13), pill)
-	_text_c(r.get_center().x, r.position.y + 129, "Unlock %d" % int(rec.cost), 10, gold_dark if affordable else muted)
+	var unlock_txt := "Unlock %d" % int(rec.cost)
+	if affordable:
+		unlock_txt = "✓ " + unlock_txt
+	_text_c(r.get_center().x, r.position.y + 129, unlock_txt, 10, gold_dark if affordable else muted)
 	if _hovered(r) and affordable and screen == "game":
 		_outline(r, gold, 16, 2)
 
@@ -1547,6 +1550,8 @@ func _draw_shop_row(i: int, kind: String, title: String, sub: String, cost: int,
 		var cw := _tw(ctxt, 14)
 		var tx := r.end.x - 14 - cw
 		_coin(Vector2(tx - 12, r.position.y + 30), 7)
+		if affordable:
+			_text(tx - 30, r.position.y + 35, "✓", 12, sage_dark)
 		_text(tx, r.position.y + 35, ctxt, 14, gold_dark if affordable else muted)
 	if screen == "game":
 		regions.append({"action": "upgrade", "arg": kind, "rect": r, "id": "upgrade:" + kind})
@@ -1657,7 +1662,7 @@ func _draw_coach() -> void:
 		regions.append({"action": act, "arg": arg, "rect": r, "id": "coach"})
 	_text(r.position.x + 14, r.position.y + 21, "NEXT STEP", 9, col)
 	if act != "":
-		_text_r(r.end.x - 14, r.position.y + 21, "CLICK TO BAKE" if act == "recipe" else "CLICK TO BUY", 8, col)
+		_text_r(r.end.x - 14, r.position.y + 21, "CLICK TO BAKE" if act == "recipe" else "CLICK TO BUY", 9, col)
 	var lines: Array = _wrap(text, 11, r.size.x - 28)
 	if lines.size() > 3:
 		lines = lines.slice(0, 3)

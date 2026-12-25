@@ -72,7 +72,8 @@ starts from the fresh starter stall so scores stay comparable.
   the final day ends on the day limit (no Day 6/5).
 - **Quality-of-life** — clickable mixer Undo button (`Q` also works), remembered game speed,
   clickable coach card, goal-scale disclosure in EXPANSION and purchase toasts, keyboard-first
-  menus and autosave.
+  menus and autosave. Affordability shows a ✓ plus gold price on locked recipes and EXPANSION
+  rows (not colour alone); unaffordable toasts name the item and show your current coins.
 - **Rendering performance** — the game HUD is split into a cached static chrome layer
   (backdrop, panel frames, section labels, recipe/shop card bases and costs) and a live layer
   that only redraws changing values and effects. Text layout is cached with `TextLine` and
@@ -123,6 +124,8 @@ starts from the fresh starter stall so scores stay comparable.
 - `scripts/sfx.gd` — small procedural sound effects.
 - `CHANGELOG.md` — release notes mirroring What's New.
 - `tests/test_game.gd`, `tests/test_store.gd`, `tests/test_scene.gd` — headless logic, store and real-scene tests.
+- `skills/single-screen-game-ui-ux/` — reusable UI/UX audit skill (SKILL.md + evidence, examples, tests).
+- `docs/skill-research/single-screen-game-ui-ux/` — research workbook, baseline/candidate records.
 - `scenes/main.tscn` — the only scene.
 
 ## Tests

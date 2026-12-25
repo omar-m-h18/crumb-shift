@@ -3,6 +3,17 @@
 All notable changes to Crumb Shift are listed here. The same entries appear in-game under
 **What's New** on the main menu, with category filters (All / QoL / UI / Performance / Fixes).
 
+## 0.5 — Dec 25, 2026 — Accessibility & attribution polish
+
+### QoL
+- Affordability now shows a ✓ next to the price on locked recipes and EXPANSION rows, so colour is no longer the only cue.
+
+### Fixes
+- Unaffordable toasts name the item and show your current coins — for example, “Need 90 coins to unlock Cinnamon Roll — you have 35”.
+
+### UI
+- Coach action hints (CLICK TO BAKE / CLICK TO BUY) and changelog category tags are larger for readability.
+
 ## 0.4 — Dec 25, 2026 — What's New & QoL buttons
 
 ### QoL

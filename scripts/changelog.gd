@@ -4,6 +4,17 @@ extends RefCounted
 
 const ENTRIES: Array = [
 	{
+		"version": "0.5",
+		"id": "2026-12-25-skill-polish",
+		"date": "Dec 25, 2026",
+		"title": "Accessibility & attribution polish",
+		"items": [
+			{"cat": "QoL", "text": "Affordability now shows a ✓ next to the price on locked recipes and EXPANSION rows, so colour is no longer the only cue."},
+			{"cat": "Fixes", "text": "Unaffordable toasts name the item and show your current coins — for example, “Need 90 coins to unlock Cinnamon Roll — you have 35”."},
+			{"cat": "UI", "text": "Coach action hints (CLICK TO BAKE / CLICK TO BUY) and changelog category tags are larger for readability."},
+		],
+	},
+	{
 		"version": "0.4",
 		"id": "2026-12-25-qol",
 		"date": "Dec 25, 2026",

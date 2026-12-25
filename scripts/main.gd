@@ -1116,7 +1116,7 @@ func _recipe_pressed(i: int) -> void:
 	else:
 		if not game.buy_recipe(i):
 			sfx.play("error")
-			view.toast("Need %d coins to unlock %s" % [int(rec.cost), rec.name])
+			view.toast("Need %d coins to unlock %s — you have %d" % [int(rec.cost), rec.name, game.coins])
 			_handle_events()
 			return
 	_after_action()
@@ -1144,7 +1144,8 @@ func _upgrade_pressed(kind: String) -> void:
 		if cost < 0:
 			view.toast("Already at maximum")
 		else:
-			view.toast("Need %d coins" % cost)
+			var up_names := {"oven": "Extra oven slot", "mixer": "Faster mixer", "shelf": "Bigger shelf"}
+			view.toast("Need %d coins for %s — you have %d" % [cost, String(up_names.get(kind, "that upgrade")), game.coins])
 		_handle_events()
 		return
 	_after_action()
