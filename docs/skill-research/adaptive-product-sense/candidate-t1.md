@@ -1,6 +1,6 @@
 # Candidate T1 (ordinary development case, with candidate skill)
 
-Condition: fresh `explorer` subagent, session `ses_d51b4c30effeaYh9BGI0VkvapG`. Prompt identical to baseline T1 plus: "First read and apply the skill at /home/omar/programming/godot/crumb-shift/skills/adaptive-product-sense/SKILL.md (load references/evidence.md or examples.md only if needed; do not read references/tests.md)."
+Condition: fresh `explorer` subagent, session `ses_d51b4c30effeaYh9BGI0VkvapG`. Prompt identical to baseline T1 plus: "First read and apply the skill at <repo>/skills/adaptive-product-sense/SKILL.md (load references/evidence.md or examples.md only if needed; do not read references/tests.md)."
 
 Response:
 **Decision (identify only):** improve sustained play after the campaign—not onboard more content.

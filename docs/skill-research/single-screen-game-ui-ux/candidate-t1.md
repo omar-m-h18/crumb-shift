@@ -1,6 +1,6 @@
 # Candidate T1 (ordinary development case, with candidate skill)
 
-Condition: fresh `explorer` subagent, session `ses_d51f855f0ffeGIBqRCbDi71ONM`. Prompt identical to baseline T1 with one added sentence: "First read and apply the skill at /home/omar/programming/godot/crumb-shift/skills/single-screen-game-ui-ux/SKILL.md (and its linked references as needed). Then complete the task below."
+Condition: fresh `explorer` subagent, session `ses_d51f855f0ffeGIBqRCbDi71ONM`. Prompt identical to baseline T1 with one added sentence: "First read and apply the skill at <repo>/skills/single-screen-game-ui-ux/SKILL.md (and its linked references as needed). Then complete the task below."
 
 ## Exact response
 1. **“Need X coins” gives no immediate allocation priority.** In the screenshot, expansion is readable but detached from the goal; the bottom-left coach says “Need 35 coins,” while the oven/mixer/shelf cards are in a separate panel. This delays the read-decide-act loop and forces comparison. Evidence: `view.gd:1628-1669`, screenshot.

@@ -1,7 +1,7 @@
 ---
 name: adaptive-product-sense
 description: Diagnose any product and choose the next value move.
-license: UNLICENSED
+license: MIT
 metadata:
   author: Omar
   version: "0.1.0"

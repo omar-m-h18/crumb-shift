@@ -6,7 +6,7 @@ extends SceneTree
 const StoreScript := preload("res://scripts/store.gd")
 
 var scene
-var out_dir := "/tmp/opencode/shots"
+var out_dir := OS.get_temp_dir().path_join("crumb-shift-shots")
 
 
 func _initialize() -> void:

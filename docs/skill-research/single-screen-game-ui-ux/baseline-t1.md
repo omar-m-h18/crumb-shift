@@ -3,7 +3,7 @@
 Condition: fresh `explorer` subagent, session `ses_d51fbb845ffeKwDkIYR80XNe6h`, no skill files supplied.
 
 ## Exact prompt
-Repo: /home/omar/programming/godot/crumb-shift (Godot 4.7 desktop game Crumb Shift). Read docs/screenshot.png, scripts/view.gd, scripts/main.gd, and tests/shot.gd as needed. Do a read-only UI/UX review of the live gameplay dashboard (not code style), with the goal of making it clearer, more seamless and more intuitive for players.
+Repo: <repo> (Godot 4.7 desktop game Crumb Shift). Read docs/screenshot.png, scripts/view.gd, scripts/main.gd, and tests/shot.gd as needed. Do a read-only UI/UX review of the live gameplay dashboard (not code style), with the goal of making it clearer, more seamless and more intuitive for players.
 
 Return a concise response (<=300 words) with:
 1. The 3 highest-impact player-facing issues, each tied to evidence from the screenshot/code.

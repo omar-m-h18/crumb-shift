@@ -11,6 +11,10 @@ tickets) and another is **FADING** (pays ×0.8, rare tickets). Every 12–22 sec
 moves, and every day orders come faster and pile up higher. You expand the oven, mixer,
 shelf and recipe book to keep up before customers run out of patience.
 
+**Status: work in progress.** This is an early playable build shared for friends to try and
+give feedback on — not a finished release. There are no exported binaries or downloads yet;
+you run it from Godot 4.7.x. Expect rough edges and changing balance.
+
 ## Campaign
 
 Five chapters, each with a coin goal and a day limit. Finish with reputation to spare to
@@ -28,11 +32,23 @@ starts from the fresh starter stall so scores stay comparable.
 
 ## Run
 
+You need **Godot 4.7.x** (the project uses the GL Compatibility renderer).
+
+- Open `project.godot` in the Godot editor and press **Play**, or
+- run from the repo root:
+
 ```bash
 ./play.sh
 ```
 
-(or open `project.godot` in Godot 4.7.x; uses the GL Compatibility renderer)
+`play.sh` uses `godot`/`godot4` from your `PATH` if present, or a local
+`~/programming/godot/Godot_v4.*-stable_linux.x86_64` build. Otherwise point it at yours:
+
+```bash
+GODOT_BIN=/path/to/godot ./play.sh
+```
+
+On Windows or macOS, open the project in Godot and press Play. There is no exported binary.
 
 ## Screens & persistence
 
@@ -125,6 +141,9 @@ starts from the fresh starter stall so scores stay comparable.
 - `scripts/changelog.gd` — in-game What's New entries and category filters.
 - `scripts/sfx.gd` — small procedural sound effects.
 - `CHANGELOG.md` — release notes mirroring What's New.
+- `AGENTS.md` — contributor/agent guide: setup, tests, architecture, conventions.
+- `LICENSE` — MIT license for the game, docs and project skills.
+- `play.sh` — portable launcher (finds Godot on PATH, via `GODOT_BIN`, or local build).
 - `tests/test_game.gd`, `tests/test_store.gd`, `tests/test_scene.gd` — headless logic, store and real-scene tests.
 - `skills/single-screen-game-ui-ux/` — reusable UI/UX audit skill (SKILL.md + evidence, examples, tests).
 - `skills/adaptive-product-sense/` — reusable, project-agnostic product-sense skill (SKILL.md + evidence, examples, tests).
@@ -135,16 +154,19 @@ starts from the fresh starter stall so scores stay comparable.
 
 ## Tests
 
-```bash
-/home/omar/programming/godot/Godot_v4.7.2-stable_linux.x86_64 --headless \
-  --path . --script res://tests/test_game.gd
+Set `GODOT_BIN` to your Godot 4.7 executable (or let it default to `godot`):
 
-/home/omar/programming/godot/Godot_v4.7.2-stable_linux.x86_64 --headless \
-  --path . --script res://tests/test_scene.gd
+```bash
+GODOT_BIN="${GODOT_BIN:-godot}"
+
+"$GODOT_BIN" --headless --path . --script res://tests/test_game.gd
+"$GODOT_BIN" --headless --path . --script res://tests/test_store.gd
+"$GODOT_BIN" --headless --path . --script res://tests/test_scene.gd
 ```
 
 `test_scene.gd` writes to its own temp save directory (via `RD_DATA_DIR`) and never
-touches your real settings or progress.
+touches your real settings or progress. `tests/shot.gd` is an optional screenshot harness
+that needs a real display; pass an output directory if you want a specific one.
 
 ## Dev flags (after `--`)
 
@@ -157,3 +179,9 @@ touches your real settings or progress.
 - `--demo` — autopilot that queues recipes and buys upgrades.
 - `--shot=/path.png --shot-delay=7` — save a viewport screenshot after N seconds and quit.
 - `--collapse` — start with 1 reputation (for testing the game-over screen).
+
+
+## License
+
+MIT — see [LICENSE](LICENSE). The license covers the game source, documentation and the
+project skills in this repository.

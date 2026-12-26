@@ -1,6 +1,6 @@
 # Candidate T2 (counterexample, with candidate skill)
 
-Condition: fresh `explorer` subagent, session `ses_d51f854a8ffecevjArCUPpResc`. Prompt identical to baseline T2 with one added sentence: "First read and apply the skill at /home/omar/programming/godot/crumb-shift/skills/single-screen-game-ui-ux/SKILL.md (and its linked references as needed). Then complete the task below."
+Condition: fresh `explorer` subagent, session `ses_d51f854a8ffecevjArCUPpResc`. Prompt identical to baseline T2 with one added sentence: "First read and apply the skill at <repo>/skills/single-screen-game-ui-ux/SKILL.md (and its linked references as needed). Then complete the task below."
 
 ## Exact response
 **Guide:** Preserve task-critical, simultaneously needed information (expert RTS exception). Density decisions should optimize glanceability and speed—not subjective “calm”—while keeping essential states distinguishable without colour.

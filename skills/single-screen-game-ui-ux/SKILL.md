@@ -1,7 +1,7 @@
 ---
 name: single-screen-game-ui-ux
 description: Audit and improve single-screen management game HUDs.
-license: UNLICENSED
+license: MIT
 metadata:
   author: Omar — local project skill
   version: "0.1.0"
